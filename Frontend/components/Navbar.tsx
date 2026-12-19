@@ -36,6 +36,8 @@ const navigation = [
 const hidePrefixes = [
   "/login",
   "/signup",
+  "/forgot-password",
+  "/reset-password",
   "/dashboard",
   "/entities",
   "/profile",
