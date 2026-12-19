@@ -1,10 +1,10 @@
-
 "use client";
 
 import { useEffect, useState, useMemo, useCallback } from "react";
 import { useAuth } from "@/context/AuthContext";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
+import PageLoader from "@/components/PageLoader";
 
 import {
   BarChart3,
@@ -139,6 +139,7 @@ export default function AnalyticsPage() {
     useState<EntityDocument[]>([]);
 
   const [loading, setLoading] = useState(true);
+  const [initialLoading, setInitialLoading] = useState(true);
   const [error, setError] = useState("");
 
   const [chartMode, setChartMode] =
@@ -156,10 +157,10 @@ export default function AnalyticsPage() {
   /* ---------- AUTHENTICATION ---------- */
 
   useEffect(() => {
-    if (!authLoading && !user) {
+    if (!authLoading && (!user || !token)) {
       router.push("/login");
     }
-  }, [user, authLoading, router]);
+  }, [user, token, authLoading, router]);
 
   /* ---------- EXISTING API ENDPOINTS ---------- */
 
@@ -183,7 +184,6 @@ export default function AnalyticsPage() {
             if (!res.ok) {
               throw new Error("Entity request failed");
             }
-
             return res.json();
           }),
 
@@ -194,7 +194,6 @@ export default function AnalyticsPage() {
             if (!res.ok) {
               throw new Error("Statistics request failed");
             }
-
             return res.json();
           }),
         ]);
@@ -232,19 +231,19 @@ export default function AnalyticsPage() {
 
       setSelectedCategory(null);
       setHoveredCategory(null);
-
     } catch {
       setError("Unable to load analytics. Please try again.");
     } finally {
       setLoading(false);
+      setInitialLoading(false);
     }
   }, [user, token]);
 
   useEffect(() => {
-    if (user && token) {
+    if (!authLoading && user && token) {
       fetchAnalytics();
     }
-  }, [user, token, fetchAnalytics]);
+  }, [user, token, authLoading, fetchAnalytics]);
 
   /* ---------- ANALYTICS CALCULATIONS ---------- */
 
@@ -331,7 +330,19 @@ export default function AnalyticsPage() {
     );
   };
 
-  if (!authLoading && !user) return null;
+  /* ---------- INITIAL LOADING ANIMATION ---------- */
+
+  if (!authLoading && (!user || !token)) {
+    return null;
+  }
+
+  if (authLoading || initialLoading) {
+    return (
+      <PageLoader
+        message="Preparing your clinical analytics..."
+      />
+    );
+  }
 
   const isLoading = loading || authLoading;
 
@@ -339,15 +350,12 @@ export default function AnalyticsPage() {
 
   return (
     <main className="min-h-screen bg-slate-50/80 dark:bg-slate-950 p-4 md:p-8 transition-colors duration-300">
-
       <div className="max-w-[1600px] mx-auto space-y-7">
 
         {/* PAGE HEADER */}
 
         <div className="flex flex-wrap items-center justify-between gap-4">
-
           <div>
-
             <p className="text-sm font-medium text-teal-600 dark:text-teal-400">
               Clinical NLP / Analytics
             </p>
@@ -359,7 +367,6 @@ export default function AnalyticsPage() {
             <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
               Monitor clinical processing performance and entity insights.
             </p>
-
           </div>
 
           <Button
@@ -368,17 +375,16 @@ export default function AnalyticsPage() {
             disabled={isLoading || !token}
             className="rounded-xl border-slate-200 dark:border-slate-700"
           >
-
             <RefreshCw
               className={`mr-2 h-4 w-4 ${
-                isLoading ? "animate-spin" : ""
+                isLoading ? "motion-safe:animate-spin" : ""
               }`}
             />
 
-            Refresh Analytics
-
+            {isLoading
+              ? "Refreshing Analytics..."
+              : "Refresh Analytics"}
           </Button>
-
         </div>
 
         {/* PREMIUM HERO BANNER */}
@@ -390,39 +396,27 @@ export default function AnalyticsPage() {
           <div className="absolute right-16 -bottom-40 h-96 w-96 rounded-full border border-white/10" />
 
           <div className="absolute right-20 top-10 hidden lg:flex h-36 w-36 items-center justify-center rounded-3xl border border-white/10 bg-white/5 backdrop-blur-md rotate-12">
-
             <BarChart3 className="h-20 w-20 text-teal-200/60" />
-
           </div>
 
           <div className="relative z-10">
-
             <div className="mb-4 inline-flex items-center gap-2 rounded-full bg-white/10 px-4 py-2 text-xs font-medium">
-
               <Sparkles className="h-4 w-4 text-teal-300" />
-
               Clinical Data Intelligence
-
             </div>
 
             <h2 className="text-2xl md:text-4xl font-bold tracking-tight">
-
               Healthcare Analytics & Insights
-
             </h2>
 
             <p className="mt-3 max-w-xl text-sm md:text-base leading-relaxed text-teal-100/80">
-
               Explore clinical document processing, extracted
               information and NLP performance through
               interactive data visualizations.
-
             </p>
 
             {lastUpdated && (
-
               <div className="mt-6 flex items-center gap-2 text-xs text-teal-200">
-
                 <span className="h-2 w-2 rounded-full bg-emerald-400" />
 
                 Last updated:{" "}
@@ -430,31 +424,24 @@ export default function AnalyticsPage() {
                   hour: "2-digit",
                   minute: "2-digit",
                 })}
-
               </div>
-
             )}
-
           </div>
-
         </section>
 
         {/* ERROR MESSAGE */}
 
         {error && (
-
-          <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-red-200 dark:border-red-900 bg-red-50 dark:bg-red-950/50 p-4">
-
+          <div
+            role="alert"
+            className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-red-200 dark:border-red-900 bg-red-50 dark:bg-red-950/50 p-4"
+          >
             <div className="flex items-center gap-3">
-
               <AlertCircle className="h-5 w-5 shrink-0 text-red-500" />
 
               <p className="text-sm text-red-700 dark:text-red-300">
-
                 {error}
-
               </p>
-
             </div>
 
             <Button
@@ -463,19 +450,14 @@ export default function AnalyticsPage() {
               onClick={fetchAnalytics}
               disabled={isLoading}
             >
-
               Try Again
-
             </Button>
-
           </div>
-
         )}
 
         {/* KPI STATISTICS */}
 
         <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-
           <StatCard
             title="Documents Processed"
             value={
@@ -519,49 +501,50 @@ export default function AnalyticsPage() {
             icon={Layers}
             color="orange"
           />
-
         </div>
 
-        {/* LOADING SKELETON */}
+        {/* REFRESH LOADING SKELETON */}
 
         {isLoading ? (
+          <div
+            role="status"
+            aria-live="polite"
+            aria-busy="true"
+            className="space-y-5"
+          >
+            <div className="flex items-center justify-center gap-3 rounded-xl border border-teal-100 dark:border-teal-900 bg-teal-50 dark:bg-teal-950 p-4">
+              <RefreshCw className="h-5 w-5 motion-safe:animate-spin text-teal-600 dark:text-teal-400" />
 
-          <div className="grid grid-cols-1 xl:grid-cols-2 gap-5">
+              <p className="text-sm font-medium text-teal-700 dark:text-teal-300">
+                Refreshing your clinical analytics...
+              </p>
+            </div>
 
-            {[1, 2].map((item) => (
+            <div className="grid grid-cols-1 xl:grid-cols-2 gap-5">
+              {[1, 2].map((item) => (
+                <div
+                  key={item}
+                  aria-hidden="true"
+                  className="motion-safe:animate-pulse rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6"
+                >
+                  <div className="h-5 w-48 rounded bg-slate-200 dark:bg-slate-800" />
 
-              <div
-                key={item}
-                className="animate-pulse rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6"
-              >
+                  <div className="mt-8 mx-auto h-48 w-48 rounded-full border-[30px] border-slate-100 dark:border-slate-800" />
 
-                <div className="h-5 w-48 rounded bg-slate-200 dark:bg-slate-800" />
-
-                <div className="mt-8 mx-auto h-48 w-48 rounded-full border-[30px] border-slate-100 dark:border-slate-800" />
-
-                <div className="mt-8 space-y-4">
-
-                  {[1, 2, 3].map((bar) => (
-
-                    <div
-                      key={bar}
-                      className="h-3 rounded-full bg-slate-100 dark:bg-slate-800"
-                    />
-
-                  ))}
-
+                  <div className="mt-8 space-y-4">
+                    {[1, 2, 3].map((bar) => (
+                      <div
+                        key={bar}
+                        className="h-3 rounded-full bg-slate-100 dark:bg-slate-800"
+                      />
+                    ))}
+                  </div>
                 </div>
-
-              </div>
-
-            ))}
-
+              ))}
+            </div>
           </div>
-
         ) : (
-
           <>
-
             {/* MAIN CHARTS */}
 
             <div className="grid grid-cols-1 xl:grid-cols-2 gap-5">
@@ -569,38 +552,29 @@ export default function AnalyticsPage() {
               {/* DONUT CHART */}
 
               <Card className="rounded-2xl border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm">
-
                 <CardHeader>
-
                   <SectionHeading
                     icon={PieChart}
                     title="Entity Distribution"
                     description="Proportion of extracted entity categories"
                   />
-
                 </CardHeader>
 
                 <CardContent>
-
                   {totalEntities === 0 ? (
-
                     <EmptyChart />
-
                   ) : (
-
                     <div className="space-y-7">
 
                       {/* DONUT */}
 
                       <div className="relative mx-auto w-full max-w-[260px] aspect-square">
-
                         <svg
                           viewBox="0 0 120 120"
                           className="h-full w-full -rotate-90"
                           role="img"
                           aria-label="Entity category distribution"
                         >
-
                           <circle
                             cx="60"
                             cy="60"
@@ -612,7 +586,6 @@ export default function AnalyticsPage() {
                           />
 
                           {donutSegments.map((segment) => (
-
                             <circle
                               key={segment.label}
                               cx="60"
@@ -647,39 +620,29 @@ export default function AnalyticsPage() {
                               }
                               className="cursor-pointer transition-all duration-300"
                             >
-
                               <title>
                                 {segment.label}: {segment.count} entities
                               </title>
-
                             </circle>
-
                           ))}
-
                         </svg>
 
                         {/* DONUT CENTER */}
 
                         <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
-
                           <p className="max-w-[120px] truncate text-xs text-slate-500 dark:text-slate-400">
-
                             {activeCategoryData
                               ? activeCategoryData[0]
                               : "Total Entities"}
-
                           </p>
 
                           <p className="mt-1 text-4xl font-bold text-slate-900 dark:text-white">
-
                             {activeCategoryData
                               ? activeCategoryData[1]
                               : totalEntities}
-
                           </p>
 
                           <p className="mt-1 text-xs font-medium text-teal-600 dark:text-teal-400">
-
                             {activeCategoryData
                               ? `${(
                                   (activeCategoryData[1] /
@@ -687,19 +650,14 @@ export default function AnalyticsPage() {
                                   100
                                 ).toFixed(1)}% of total`
                               : `${totalCategories} categories`}
-
                           </p>
-
                         </div>
-
                       </div>
 
                       {/* INTERACTIVE LEGEND */}
 
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-
                         {donutSegments.map((segment) => (
-
                           <button
                             key={segment.label}
                             type="button"
@@ -721,9 +679,7 @@ export default function AnalyticsPage() {
                                 : "border-slate-100 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800"
                             }`}
                           >
-
                             <div className="flex min-w-0 items-center gap-2">
-
                               <span
                                 className="h-3 w-3 shrink-0 rounded-full"
                                 style={{
@@ -732,41 +688,26 @@ export default function AnalyticsPage() {
                               />
 
                               <span className="truncate text-xs font-medium text-slate-700 dark:text-slate-300">
-
                                 {segment.label}
-
                               </span>
-
                             </div>
 
                             <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">
-
                               {segment.percentage.toFixed(1)}%
-
                             </span>
-
                           </button>
-
                         ))}
-
                       </div>
-
                     </div>
-
                   )}
-
                 </CardContent>
-
               </Card>
 
               {/* INTERACTIVE BAR CHART */}
 
               <Card className="rounded-2xl border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm">
-
                 <CardHeader>
-
                   <div className="flex flex-wrap items-center justify-between gap-4">
-
                     <SectionHeading
                       icon={BarChart3}
                       title="Entity Breakdown"
@@ -774,10 +715,8 @@ export default function AnalyticsPage() {
                     />
 
                     <div className="flex gap-1 rounded-lg bg-slate-100 dark:bg-slate-800 p-1">
-
                       {(["count", "percentage"] as ChartMode[]).map(
                         (mode) => (
-
                           <button
                             key={mode}
                             type="button"
@@ -789,30 +728,19 @@ export default function AnalyticsPage() {
                                 : "text-slate-500 dark:text-slate-400"
                             }`}
                           >
-
                             {mode === "count" ? "Count" : "Percent"}
-
                           </button>
-
                         )
                       )}
-
                     </div>
-
                   </div>
-
                 </CardHeader>
 
                 <CardContent className="space-y-6">
-
                   {totalEntities === 0 ? (
-
                     <EmptyChart />
-
                   ) : (
-
                     <>
-
                       {entityCounts.map(([label, count], index) => {
                         const percentage =
                           (count / totalEntities) * 100;
@@ -823,7 +751,6 @@ export default function AnalyticsPage() {
                             : percentage;
 
                         return (
-
                           <button
                             key={label}
                             type="button"
@@ -837,11 +764,8 @@ export default function AnalyticsPage() {
                             }
                             className="group block w-full rounded-lg text-left"
                           >
-
                             <div className="mb-2 flex items-center justify-between gap-3">
-
                               <div className="flex items-center gap-2">
-
                                 <span
                                   className="h-2.5 w-2.5 rounded-full"
                                   style={{
@@ -853,25 +777,18 @@ export default function AnalyticsPage() {
                                 />
 
                                 <span className="text-sm font-medium text-slate-700 dark:text-slate-300 group-hover:text-teal-600 dark:group-hover:text-teal-400">
-
                                   {label}
-
                                 </span>
-
                               </div>
 
                               <span className="text-sm font-semibold text-slate-800 dark:text-slate-200">
-
                                 {chartMode === "count"
                                   ? count
                                   : `${percentage.toFixed(1)}%`}
-
                               </span>
-
                             </div>
 
                             <div className="h-3.5 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
-
                               <div
                                 className="h-full rounded-full transition-all duration-700"
                                 style={{
@@ -887,22 +804,15 @@ export default function AnalyticsPage() {
                                       : 1,
                                 }}
                               />
-
                             </div>
-
                           </button>
-
                         );
                       })}
 
                       {selectedCategory && (
-
                         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-teal-50 dark:bg-teal-950 p-4">
-
                           <p className="text-xs font-medium text-teal-700 dark:text-teal-400">
-
                             Selected: {selectedCategory}
-
                           </p>
 
                           <button
@@ -913,23 +823,14 @@ export default function AnalyticsPage() {
                             }}
                             className="text-xs font-medium text-teal-600 dark:text-teal-400 hover:underline"
                           >
-
                             Clear Selection
-
                           </button>
-
                         </div>
-
                       )}
-
                     </>
-
                   )}
-
                 </CardContent>
-
               </Card>
-
             </div>
 
             {/* PERFORMANCE AND INSIGHTS */}
@@ -939,21 +840,16 @@ export default function AnalyticsPage() {
               {/* ACCURACY GAUGE */}
 
               <Card className="xl:col-span-2 rounded-2xl border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm">
-
                 <CardHeader>
-
                   <SectionHeading
                     icon={Target}
                     title="Extraction Performance"
                     description="Reported NLP accuracy"
                   />
-
                 </CardHeader>
 
                 <CardContent>
-
                   <div className="relative mx-auto max-w-[220px] aspect-square">
-
                     <svg
                       viewBox="0 0 120 120"
                       className="h-full w-full -rotate-90"
@@ -964,7 +860,6 @@ export default function AnalyticsPage() {
                           : "Accuracy not available"
                       }
                     >
-
                       <circle
                         cx="60"
                         cy="60"
@@ -987,68 +882,48 @@ export default function AnalyticsPage() {
                         strokeDasharray={`${accuracy} 100`}
                         className="transition-all duration-1000"
                       />
-
                     </svg>
 
                     <div className="absolute inset-0 flex flex-col items-center justify-center">
-
                       <CheckCircle2 className="mb-2 h-7 w-7 text-teal-500" />
 
                       <p className="text-4xl font-bold text-slate-900 dark:text-white">
-
                         {hasAccuracy
                           ? `${stats?.accuracy}%`
                           : "—"}
-
                       </p>
 
                       <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-
                         Extraction Accuracy
-
                       </p>
-
                     </div>
-
                   </div>
 
                   <div className="mt-6 rounded-xl bg-slate-50 dark:bg-slate-950 p-4 text-center">
-
                     <p className="text-sm font-medium text-slate-700 dark:text-slate-300">
-
                       NLP Performance Metric
-
                     </p>
 
                     <p className="mt-1 text-xs leading-relaxed text-slate-500 dark:text-slate-400">
-
                       Accuracy reported by the existing
                       dashboard statistics API.
-
                     </p>
-
                   </div>
-
                 </CardContent>
-
               </Card>
 
               {/* CLINICAL INSIGHTS */}
 
               <Card className="xl:col-span-3 rounded-2xl border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm">
-
                 <CardHeader>
-
                   <SectionHeading
                     icon={Sparkles}
                     title="Clinical Data Insights"
                     description="Summary of your extracted entity data"
                   />
-
                 </CardHeader>
 
                 <CardContent className="space-y-4">
-
                   <InsightRow
                     icon={TrendingUp}
                     title="Most Frequent Category"
@@ -1089,49 +964,33 @@ export default function AnalyticsPage() {
                     href="/dashboard/entities"
                     className="flex items-center justify-between gap-3 rounded-xl bg-teal-50 dark:bg-teal-950 px-5 py-4 text-sm font-medium text-teal-700 dark:text-teal-400 transition-all hover:bg-teal-100 dark:hover:bg-teal-900"
                   >
-
                     Explore Extracted Entities
 
                     <ArrowUpRight className="h-4 w-4" />
-
                   </Link>
-
                 </CardContent>
-
               </Card>
-
             </div>
 
             {/* CATEGORY ANALYTICS TABLE */}
 
             <Card className="rounded-2xl border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm">
-
               <CardHeader>
-
                 <SectionHeading
                   icon={Layers}
                   title="Detailed Category Analytics"
                   description="Category-wise entity counts and proportions"
                 />
-
               </CardHeader>
 
               <CardContent>
-
                 {entityCounts.length === 0 ? (
-
                   <EmptyChart />
-
                 ) : (
-
                   <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800">
-
                     <table className="w-full min-w-[540px] text-sm">
-
                       <thead className="bg-slate-50 dark:bg-slate-950 text-slate-500 dark:text-slate-400">
-
                         <tr>
-
                           <th className="px-5 py-4 text-left font-medium">
                             Rank
                           </th>
@@ -1147,20 +1006,15 @@ export default function AnalyticsPage() {
                           <th className="px-5 py-4 text-left font-medium">
                             Distribution
                           </th>
-
                         </tr>
-
                       </thead>
 
                       <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-
                         {entityCounts.map(([label, count], index) => {
-
                           const percentage =
                             (count / totalEntities) * 100;
 
                           return (
-
                             <tr
                               key={label}
                               className={`transition-colors ${
@@ -1169,15 +1023,11 @@ export default function AnalyticsPage() {
                                   : "hover:bg-slate-50 dark:hover:bg-slate-800/50"
                               }`}
                             >
-
                               <td className="px-5 py-4 text-slate-500 dark:text-slate-400">
-
                                 #{index + 1}
-
                               </td>
 
                               <td className="px-5 py-4">
-
                                 <button
                                   type="button"
                                   onClick={() =>
@@ -1188,7 +1038,6 @@ export default function AnalyticsPage() {
                                   }
                                   className="flex items-center gap-3 font-medium text-slate-800 dark:text-slate-200 hover:text-teal-600"
                                 >
-
                                   <span
                                     className="h-3 w-3 rounded-full"
                                     style={{
@@ -1200,23 +1049,16 @@ export default function AnalyticsPage() {
                                   />
 
                                   {label}
-
                                 </button>
-
                               </td>
 
                               <td className="px-5 py-4 font-semibold text-slate-800 dark:text-slate-200">
-
                                 {count}
-
                               </td>
 
                               <td className="px-5 py-4">
-
                                 <div className="flex items-center gap-3">
-
                                   <div className="h-2 w-24 sm:w-32 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
-
                                     <div
                                       className="h-full rounded-full transition-all duration-700"
                                       style={{
@@ -1227,52 +1069,32 @@ export default function AnalyticsPage() {
                                         ),
                                       }}
                                     />
-
                                   </div>
 
                                   <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
-
                                     {percentage.toFixed(1)}%
-
                                   </span>
-
                                 </div>
-
                               </td>
-
                             </tr>
-
                           );
                         })}
-
                       </tbody>
-
                     </table>
-
                   </div>
-
                 )}
-
               </CardContent>
-
             </Card>
-
           </>
-
         )}
 
         {/* FOOTER */}
 
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 dark:border-slate-800 pt-5 text-xs text-slate-500 dark:text-slate-400">
-
           <p>Clinical NLP — Healthcare Intelligence Platform</p>
-
           <p>Clinical Analytics Workspace</p>
-
         </div>
-
       </div>
-
     </main>
   );
 }
@@ -1309,45 +1131,29 @@ function StatCard({
   color: string;
 }) {
   return (
-
     <Card className="group rounded-2xl border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm transition-all duration-300 hover:-translate-y-1 hover:shadow-lg">
-
       <CardContent>
-
         <div className="flex items-center justify-between">
-
           <div className={`rounded-xl p-3 ${colors[color]}`}>
-
             <Icon className="h-6 w-6" />
-
           </div>
 
           <Activity className="h-5 w-5 text-slate-300 dark:text-slate-600 transition-colors group-hover:text-teal-500" />
-
         </div>
 
         <p className="mt-5 text-4xl font-bold tracking-tight text-slate-900 dark:text-white">
-
           {value}
-
         </p>
 
         <p className="mt-2 text-sm font-semibold text-slate-700 dark:text-slate-300">
-
           {title}
-
         </p>
 
         <p className="mt-1 text-xs text-slate-400">
-
           {description}
-
         </p>
-
       </CardContent>
-
     </Card>
-
   );
 }
 
@@ -1363,33 +1169,21 @@ function SectionHeading({
   description: string;
 }) {
   return (
-
     <div className="flex items-center gap-3">
-
       <div className="shrink-0 rounded-xl bg-teal-50 dark:bg-teal-950 p-3">
-
         <Icon className="h-5 w-5 text-teal-600 dark:text-teal-400" />
-
       </div>
 
       <div>
-
         <CardTitle className="text-lg">
-
           {title}
-
         </CardTitle>
 
         <CardDescription className="mt-1">
-
           {description}
-
         </CardDescription>
-
       </div>
-
     </div>
-
   );
 }
 
@@ -1409,43 +1203,27 @@ function InsightRow({
   color: string;
 }) {
   return (
-
     <div className="group flex flex-wrap items-center justify-between gap-4 rounded-xl border border-slate-100 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-950/50 p-4 transition-all duration-300 hover:border-teal-200 dark:hover:border-teal-800">
-
       <div className="flex flex-1 items-center gap-3">
-
         <div className={`shrink-0 rounded-xl p-3 ${colors[color]}`}>
-
           <Icon className="h-5 w-5" />
-
         </div>
 
         <div>
-
           <p className="text-sm font-medium text-slate-800 dark:text-slate-200">
-
             {title}
-
           </p>
 
           <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-
             {description}
-
           </p>
-
         </div>
-
       </div>
 
       <p className="break-all text-lg font-bold text-slate-900 dark:text-white">
-
         {value}
-
       </p>
-
     </div>
-
   );
 }
 
@@ -1453,29 +1231,19 @@ function InsightRow({
 
 function EmptyChart() {
   return (
-
     <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-slate-200 dark:border-slate-700 px-5 py-14 text-center">
-
       <div className="mb-4 rounded-2xl bg-teal-50 dark:bg-teal-950 p-5">
-
         <BarChart3 className="h-10 w-10 text-teal-500" />
-
       </div>
 
       <h3 className="font-semibold text-slate-900 dark:text-white">
-
         No analytics data available
-
       </h3>
 
       <p className="mt-2 max-w-xs text-xs leading-relaxed text-slate-500 dark:text-slate-400">
-
         Analytics will appear when clinical entities
         are available from your processed documents.
-
       </p>
-
     </div>
-
   );
 }
