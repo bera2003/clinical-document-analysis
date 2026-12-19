@@ -1,108 +1,850 @@
-import Link from "next/link"
 
-export default function Blog() {
-  return (
-    <div className="min-h-screen bg-black text-white px-6 py-20">
+"use client";
 
-      {/* HERO */}
-      <div className="max-w-6xl mx-auto mb-20">
-        <h1 className="text-5xl md:text-6xl font-bold mb-4">
-          Clinical Insights Blog
-        </h1>
+import { useState } from "react";
+import Link from "next/link";
+import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
+import {
+  Stethoscope, Brain, HeartPulse, ShieldCheck,
+  FileText, Search, ArrowRight, ArrowUpRight,
+  BookOpen, Sparkles, Activity, Database,
+  Layers, X, ChevronRight, Newspaper,
+  Bookmark, CheckCircle2, Network,
+} from "lucide-react";
 
-        <p className="text-gray-400 text-lg max-w-2xl">
-          Explore ideas, innovations, and perspectives at the intersection
-          of artificial intelligence and modern healthcare.
-        </p>
-      </div>
+const featuredPost = {
+  title: "How AI is Transforming Clinical Decision-Making",
+  description:
+    "Explore how artificial intelligence and natural language processing can help healthcare professionals organize complex clinical information and support informed decision-making.",
+  slug: "ai-clinical-decision-making",
+  category: "Artificial Intelligence",
+  icon: Brain,
+  gradient: "from-slate-950 via-teal-950 to-teal-700",
+  preview:
+    "Clinical documents contain valuable information that can be difficult to review manually. Artificial intelligence and natural language processing offer approaches to identifying relevant entities, organizing information and supporting clinical document review. Human oversight remains essential when interpreting AI-generated results.",
+};
 
-
-
-      {/* FEATURED POST */}
-      <div className="max-w-6xl mx-auto mb-20">
-        <div className="rounded-3xl border border-white/10 bg-white/5 overflow-hidden">
-
-          {/* Fake Image */}
-          <div className="h-72 bg-gradient-to-r from-blue-600 to-indigo-700" />
-
-          <div className="p-10">
-            <p className="text-blue-400 mb-2">Featured</p>
-
-            <h2 className="text-3xl font-bold mb-4">
-              How AI is Transforming Clinical Decision-Making
-            </h2>
-
-            <p className="text-gray-400 mb-6 max-w-3xl">
-              Artificial intelligence is redefining how healthcare professionals
-              interpret data, reduce diagnostic delays, and improve patient
-              outcomes. Discover how NLP is leading this transformation.
-            </p>
-
-            <Link
-  href="/blog/ai-clinical-decision-making"
-  className="inline-block px-6 py-3 bg-blue-600 rounded-lg hover:bg-blue-700 transition"
->
-  Read Article
-</Link>
-          </div>
-
-        </div>
-      </div>
-
-
-
-      {/* BLOG GRID */}
-      <div className="max-w-6xl mx-auto grid md:grid-cols-3 gap-8">
-
-        {[
+const posts = [
   {
     title: "The Future of AI in Healthcare",
-    desc: "A look into emerging technologies shaping the next decade of medical innovation.",
-    slug: "future-of-ai"
+    description:
+      "A look into emerging technologies shaping the next generation of healthcare innovation.",
+    slug: "future-of-ai",
+    category: "Artificial Intelligence",
+    icon: HeartPulse,
+    gradient: "from-slate-950 via-blue-950 to-cyan-700",
+    color: "bg-blue-50 text-blue-600 dark:bg-blue-950 dark:text-blue-400",
+    preview:
+      "Artificial intelligence is opening new opportunities in healthcare information management, clinical research and digital workflows. Responsible development and careful evaluation are important as these technologies continue to evolve.",
   },
   {
     title: "Why Clinical Data Needs Structure",
-    desc: "Understanding the importance of transforming unstructured notes.",
-    slug: "clinical-data-structure"
+    description:
+      "Understanding the importance of transforming unstructured clinical notes into meaningful information.",
+    slug: "clinical-data-structure",
+    category: "Clinical NLP",
+    icon: Database,
+    gradient: "from-slate-950 via-teal-950 to-emerald-700",
+    color: "bg-teal-50 text-teal-600 dark:bg-teal-950 dark:text-teal-400",
+    preview:
+      "Clinical notes often contain important information in unstructured text. Natural language processing can help identify supported entities and organize information into formats that are easier to search, review and analyze.",
   },
   {
     title: "Security in Healthcare AI",
-    desc: "Best practices for protecting sensitive patient information.",
-    slug: "security-in-healthcare"
+    description:
+      "Exploring responsible practices for protecting sensitive healthcare information.",
+    slug: "security-in-healthcare",
+    category: "Security & Privacy",
+    icon: ShieldCheck,
+    gradient: "from-slate-950 via-violet-950 to-indigo-700",
+    color: "bg-violet-50 text-violet-600 dark:bg-violet-950 dark:text-violet-400",
+    preview:
+      "Healthcare AI applications require careful attention to privacy, authentication, access management and responsible data handling. Security controls should be evaluated before processing sensitive clinical information.",
   },
-].map((post, i) => (
+];
 
-          <div
-            key={i}
-            className="rounded-2xl border border-white/10 bg-white/5 overflow-hidden hover:bg-white/10 transition"
+const categories = [
+  "All Articles",
+  "Artificial Intelligence",
+  "Clinical NLP",
+  "Security & Privacy",
+];
+
+type Article = typeof featuredPost | (typeof posts)[number];
+
+export default function Blog() {
+  const reduceMotion = useReducedMotion();
+  const [search, setSearch] = useState("");
+  const [category, setCategory] = useState("All Articles");
+  const [preview, setPreview] = useState<Article | null>(null);
+  const [saved, setSaved] = useState<string[]>([]);
+  const [showSaved, setShowSaved] = useState(false);
+
+  const allPosts: Article[] = [featuredPost, ...posts];
+
+  const filteredPosts = allPosts.filter((post) => {
+    const matchesCategory =
+      category === "All Articles" || post.category === category;
+
+    const matchesSearch = `${post.title} ${post.description} ${post.category}`
+      .toLowerCase()
+      .includes(search.trim().toLowerCase());
+
+    const matchesSaved = !showSaved || saved.includes(post.slug);
+
+    return matchesCategory && matchesSearch && matchesSaved;
+  });
+
+  const toggleSave = (slug: string) => {
+    setSaved((previous) =>
+      previous.includes(slug)
+        ? previous.filter((item) => item !== slug)
+        : [...previous, slug]
+    );
+  };
+
+  const clearFilters = () => {
+    setSearch("");
+    setCategory("All Articles");
+    setShowSaved(false);
+  };
+
+  return (
+    <main className="min-h-screen overflow-hidden bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-white">
+
+      {/* HERO SECTION */}
+      <section className="relative overflow-hidden bg-gradient-to-br from-slate-950 via-teal-950 to-slate-900 px-6 py-20 text-white lg:py-28">
+        <div
+          className="pointer-events-none absolute inset-0 opacity-[0.07]"
+          style={{
+            backgroundImage:
+              "linear-gradient(#fff 1px, transparent 1px), linear-gradient(90deg, #fff 1px, transparent 1px)",
+            backgroundSize: "48px 48px",
+          }}
+        />
+        <motion.div
+          animate={reduceMotion ? undefined : { x: [0, 50, 0], y: [0, 30, 0] }}
+          transition={{ duration: 12, repeat: Infinity }}
+          className="pointer-events-none absolute -left-32 top-0 h-96 w-96 rounded-full bg-teal-500/20 blur-[120px]"
+        />
+        <div className="pointer-events-none absolute -right-20 bottom-0 h-96 w-96 rounded-full bg-cyan-500/15 blur-[120px]" />
+
+        <div className="relative mx-auto grid max-w-7xl items-center gap-12 lg:grid-cols-2">
+          <motion.div
+            initial={{ opacity: 0, y: reduceMotion ? 0 : 20 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: reduceMotion ? 0 : 0.6 }}
           >
-
-            {/* Fake Image */}
-            <div className="h-40 bg-gradient-to-r from-indigo-600 to-purple-700" />
-
-            <div className="p-6">
-              <h3 className="text-xl font-semibold mb-3">
-                {post.title}
-              </h3>
-
-              <p className="text-gray-400 mb-4">
-                {post.desc}
-              </p>
-
-              <Link
-  href={`/blog/${post.slug}`}
-  className="text-blue-400 hover:underline"
->
-  Read More →
-</Link>
+            <div className="mb-6 inline-flex items-center gap-2 rounded-full border border-teal-300/20 bg-teal-400/10 px-4 py-2 text-xs font-semibold tracking-wide text-teal-200">
+              <Newspaper className="h-4 w-4" />
+              CLINICAL INSIGHTS BLOG
             </div>
 
+            <h1 className="text-5xl font-bold leading-tight tracking-tight sm:text-6xl lg:text-7xl">
+              Ideas shaping the future of
+              <span className="mt-3 block bg-gradient-to-r from-teal-300 via-cyan-300 to-emerald-200 bg-clip-text text-transparent">
+                Healthcare AI.
+              </span>
+            </h1>
+
+            <p className="mt-6 max-w-xl text-base leading-relaxed text-teal-100/70 sm:text-lg">
+              Explore research, innovations and perspectives at the
+              intersection of artificial intelligence, clinical
+              documentation and modern healthcare technology.
+            </p>
+
+            <div className="mt-8 flex flex-wrap gap-4">
+              <a
+                href="#articles"
+                className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-teal-500 to-cyan-600 px-6 py-4 text-sm font-semibold shadow-xl shadow-teal-500/20 transition-all hover:-translate-y-1 motion-reduce:transform-none"
+              >
+                Explore Articles
+                <ArrowRight className="h-4 w-4" />
+              </a>
+              <a
+                href="#featured"
+                className="inline-flex items-center gap-2 rounded-xl border border-white/20 bg-white/5 px-6 py-4 text-sm font-semibold hover:bg-white/10"
+              >
+                <BookOpen className="h-4 w-4" />
+                Featured Article
+              </a>
+            </div>
+
+            <div className="mt-8 flex flex-wrap gap-5 text-xs text-teal-100/70">
+              {["AI Innovation", "Clinical Research", "Healthcare Technology"].map((item) => (
+                <span key={item} className="flex items-center gap-2">
+                  <CheckCircle2 className="h-4 w-4 text-teal-300" />
+                  {item}
+                </span>
+              ))}
+            </div>
+          </motion.div>
+
+          <BlogIllustration />
+        </div>
+      </section>
+
+      {/* BLOG OVERVIEW */}
+      <section className="border-b border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
+        <div className="mx-auto grid max-w-7xl grid-cols-2 gap-6 px-6 py-8 lg:grid-cols-4">
+          {[
+            { icon: Newspaper, title: "4 Articles", desc: "Explore our collection" },
+            { icon: Layers, title: "3 Categories", desc: "Specialized topics" },
+            { icon: Brain, title: "AI & NLP", desc: "Intelligent technology" },
+            { icon: HeartPulse, title: "Healthcare", desc: "Clinical perspectives" },
+          ].map((item) => (
+            <div key={item.title} className="flex items-center gap-3">
+              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-teal-50 text-teal-600 dark:bg-teal-950 dark:text-teal-400">
+                <item.icon className="h-6 w-6" />
+              </div>
+              <div>
+                <h3 className="text-sm font-bold">{item.title}</h3>
+                <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                  {item.desc}
+                </p>
+              </div>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {/* FEATURED ARTICLE */}
+      <section id="featured" className="mx-auto max-w-7xl scroll-mt-24 px-6 py-20 lg:py-24">
+        <div className="mb-8">
+          <div className="mb-4 inline-flex items-center gap-2 rounded-full bg-teal-50 px-4 py-2 text-xs font-semibold text-teal-600 dark:bg-teal-950 dark:text-teal-400">
+            <Sparkles className="h-4 w-4" />
+            Editor&apos;s Selection
+          </div>
+          <h2 className="text-3xl font-bold tracking-tight sm:text-4xl">
+            Featured Article
+          </h2>
+        </div>
+
+        <motion.article
+          initial={{ opacity: 0, y: reduceMotion ? 0 : 20 }}
+          whileInView={{ opacity: 1, y: 0 }}
+          viewport={{ once: true }}
+          transition={{ duration: reduceMotion ? 0 : 0.5 }}
+          className="grid overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900 lg:grid-cols-2"
+        >
+          <ArticleArtwork post={featuredPost} large />
+
+          <div className="flex flex-col justify-center p-7 sm:p-10 lg:p-12">
+            <div className="mb-5 flex flex-wrap items-center gap-3">
+              <span className="rounded-full bg-teal-50 px-3 py-1.5 text-xs font-semibold text-teal-600 dark:bg-teal-950 dark:text-teal-400">
+                Featured
+              </span>
+              <span className="text-xs text-slate-500 dark:text-slate-400">
+                {featuredPost.category}
+              </span>
+            </div>
+
+            <h3 className="text-3xl font-bold leading-tight tracking-tight sm:text-4xl">
+              {featuredPost.title}
+            </h3>
+
+            <p className="mt-5 text-sm leading-relaxed text-slate-500 dark:text-slate-400 sm:text-base">
+              {featuredPost.description}
+            </p>
+
+            <div className="mt-6 flex items-center gap-3">
+              <div className="flex h-10 w-10 items-center justify-center rounded-full bg-gradient-to-br from-teal-500 to-cyan-600 text-white">
+                <Stethoscope className="h-5 w-5" />
+              </div>
+              <div>
+                <p className="text-sm font-semibold">Clinical NLP</p>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  Healthcare Intelligence
+                </p>
+              </div>
+            </div>
+
+            <div className="mt-8 flex flex-wrap gap-3">
+              <Link
+                href={`/blog/${featuredPost.slug}`}
+                className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-teal-500 to-cyan-600 px-6 py-3.5 text-sm font-semibold text-white hover:brightness-110"
+              >
+                Read Full Article
+                <ArrowRight className="h-4 w-4" />
+              </Link>
+
+              <button
+                type="button"
+                onClick={() => setPreview(featuredPost)}
+                className="rounded-xl border border-slate-200 px-5 py-3.5 text-sm font-semibold hover:border-teal-400 dark:border-slate-700"
+              >
+                Quick Preview
+              </button>
+            </div>
+          </div>
+        </motion.article>
+      </section>
+
+      {/* ARTICLE COLLECTION */}
+      <section
+        id="articles"
+        className="scroll-mt-24 border-y border-slate-200 bg-white px-6 py-20 dark:border-slate-800 dark:bg-slate-900/50"
+      >
+        <div className="mx-auto max-w-7xl">
+          <div className="mx-auto mb-10 max-w-3xl text-center">
+            <div className="mb-4 inline-flex items-center gap-2 rounded-full bg-teal-50 px-4 py-2 text-xs font-semibold text-teal-600 dark:bg-teal-950 dark:text-teal-400">
+              <BookOpen className="h-4 w-4" />
+              Knowledge Hub
+            </div>
+            <h2 className="text-3xl font-bold tracking-tight sm:text-4xl">
+              Explore our latest insights
+            </h2>
+            <p className="mt-4 text-sm leading-relaxed text-slate-500 dark:text-slate-400 sm:text-base">
+              Discover perspectives on clinical NLP, artificial
+              intelligence and responsible healthcare technology.
+            </p>
           </div>
 
-        ))}
+          {/* SEARCH AND FILTERS */}
+          <div className="mb-8 rounded-2xl border border-slate-200 bg-slate-50 p-5 dark:border-slate-800 dark:bg-slate-950">
+            <div className="flex flex-col gap-4 lg:flex-row lg:items-center">
+              <div className="relative flex-1">
+                <Search className="absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-slate-400" />
+                <input
+                  type="search"
+                  aria-label="Search articles"
+                  placeholder="Search articles, topics or keywords..."
+                  value={search}
+                  onChange={(event) => setSearch(event.target.value)}
+                  className="w-full rounded-xl border border-slate-200 bg-white py-3.5 pl-12 pr-4 text-sm outline-none focus:border-teal-500 focus:ring-2 focus:ring-teal-500/15 dark:border-slate-700 dark:bg-slate-900"
+                />
+              </div>
 
+              <button
+                type="button"
+                aria-pressed={showSaved}
+                onClick={() => setShowSaved(!showSaved)}
+                className={`inline-flex items-center justify-center gap-2 rounded-xl border px-5 py-3.5 text-sm font-semibold ${
+                  showSaved
+                    ? "border-teal-500 bg-teal-50 text-teal-600 dark:bg-teal-950 dark:text-teal-400"
+                    : "border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-900"
+                }`}
+              >
+                <Bookmark className="h-4 w-4" />
+                Saved ({saved.length})
+              </button>
+            </div>
+
+            <div className="mt-5 flex flex-wrap gap-2">
+              {categories.map((item) => (
+                <button
+                  key={item}
+                  type="button"
+                  aria-pressed={category === item}
+                  onClick={() => setCategory(item)}
+                  className={`rounded-xl px-4 py-2.5 text-xs font-semibold transition-colors sm:text-sm ${
+                    category === item
+                      ? "bg-teal-600 text-white shadow-md"
+                      : "border border-slate-200 bg-white text-slate-600 hover:border-teal-400 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
+                  }`}
+                >
+                  {item}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
+            <p aria-live="polite" className="text-sm text-slate-500 dark:text-slate-400">
+              Showing {filteredPosts.length} of {allPosts.length} articles
+            </p>
+
+            {(search || category !== "All Articles" || showSaved) && (
+              <button
+                type="button"
+                onClick={clearFilters}
+                className="flex items-center gap-2 text-sm font-semibold text-teal-600 dark:text-teal-400"
+              >
+                <X className="h-4 w-4" />
+                Clear Filters
+              </button>
+            )}
+          </div>
+
+          {/* BLOG CARDS */}
+          {filteredPosts.length > 0 ? (
+            <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+              <AnimatePresence>
+                {filteredPosts.map((post) => (
+                  <motion.article
+                    layout={!reduceMotion}
+                    key={post.slug}
+                    initial={{ opacity: 0, y: reduceMotion ? 0 : 15 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0 }}
+                    whileHover={reduceMotion ? undefined : { y: -5 }}
+                    transition={{ duration: reduceMotion ? 0 : 0.25 }}
+                    className="group flex flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm transition-shadow hover:shadow-xl dark:border-slate-800 dark:bg-slate-900"
+                  >
+                    <div className="relative">
+                      <ArticleArtwork post={post} />
+
+                      <button
+                        type="button"
+                        aria-label={saved.includes(post.slug) ? "Remove bookmark" : "Bookmark article"}
+                        aria-pressed={saved.includes(post.slug)}
+                        onClick={() => toggleSave(post.slug)}
+                        className="absolute right-4 top-4 flex h-10 w-10 items-center justify-center rounded-xl border border-white/20 bg-slate-950/40 text-white backdrop-blur-md hover:bg-teal-600"
+                      >
+                        <Bookmark
+                          className={`h-5 w-5 ${
+                            saved.includes(post.slug)
+                              ? "fill-teal-300 text-teal-300"
+                              : ""
+                          }`}
+                        />
+                      </button>
+                    </div>
+
+                    <div className="flex flex-1 flex-col p-6">
+                      <div className="mb-4">
+                        <span className="rounded-full bg-teal-50 px-3 py-1.5 text-[11px] font-semibold text-teal-600 dark:bg-teal-950 dark:text-teal-400">
+                          {post.category}
+                        </span>
+                      </div>
+
+                      <h3 className="text-xl font-bold leading-snug">
+                        {post.title}
+                      </h3>
+
+                      <p className="mt-3 flex-1 text-sm leading-relaxed text-slate-500 dark:text-slate-400">
+                        {post.description}
+                      </p>
+
+                      <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-5 dark:border-slate-800">
+                        <Link
+                          href={`/blog/${post.slug}`}
+                          className="inline-flex items-center gap-2 text-sm font-bold text-teal-600 dark:text-teal-400"
+                        >
+                          Read Article
+                          <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" />
+                        </Link>
+
+                        <button
+                          type="button"
+                          onClick={() => setPreview(post)}
+                          className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold hover:border-teal-400 dark:border-slate-700"
+                        >
+                          Preview
+                        </button>
+                      </div>
+                    </div>
+                  </motion.article>
+                ))}
+              </AnimatePresence>
+            </div>
+          ) : (
+            <div className="rounded-3xl border border-dashed border-slate-300 bg-slate-50 px-6 py-16 text-center dark:border-slate-700 dark:bg-slate-950">
+              <div className="mx-auto mb-5 flex h-16 w-16 items-center justify-center rounded-2xl bg-teal-50 text-teal-600 dark:bg-teal-950 dark:text-teal-400">
+                {showSaved ? (
+                  <Bookmark className="h-8 w-8" />
+                ) : (
+                  <Search className="h-8 w-8" />
+                )}
+              </div>
+
+              <h3 className="text-xl font-bold">
+                {showSaved ? "No matching saved articles" : "No articles found"}
+              </h3>
+              <p className="mt-3 text-sm text-slate-500 dark:text-slate-400">
+                Try changing your search or selecting another category.
+              </p>
+
+              <button
+                type="button"
+                onClick={clearFilters}
+                className="mt-6 rounded-xl bg-teal-600 px-6 py-3 text-sm font-semibold text-white hover:bg-teal-700"
+              >
+                Explore All Articles
+              </button>
+            </div>
+          )}
+
+          <p className="mt-6 text-center text-xs text-slate-500 dark:text-slate-400">
+            Bookmarks are available during your current page session.
+          </p>
+        </div>
+      </section>
+
+      {/* ARTICLE PREVIEW */}
+      <AnimatePresence>
+        {preview && (
+          <motion.section
+            key={preview.slug}
+            initial={{ opacity: 0, y: reduceMotion ? 0 : 15 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: reduceMotion ? 0 : 0.25 }}
+            className="mx-auto max-w-7xl px-6 pt-16"
+          >
+            <div className="overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-lg dark:border-slate-800 dark:bg-slate-900">
+              <div className="flex items-center justify-between border-b border-slate-200 p-5 dark:border-slate-800">
+                <div className="flex items-center gap-2 text-sm font-semibold text-teal-600 dark:text-teal-400">
+                  <BookOpen className="h-5 w-5" />
+                  Article Preview
+                </div>
+
+                <button
+                  type="button"
+                  aria-label="Close article preview"
+                  onClick={() => setPreview(null)}
+                  className="rounded-lg p-2 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
+                >
+                  <X className="h-5 w-5" />
+                </button>
+              </div>
+
+              <div className="grid lg:grid-cols-[0.8fr_1.2fr]">
+                <ArticleArtwork post={preview} large />
+                <div className="p-7 sm:p-10">
+                  <p className="mb-3 text-xs font-semibold uppercase tracking-wider text-teal-600 dark:text-teal-400">
+                    {preview.category}
+                  </p>
+                  <h3 className="text-3xl font-bold tracking-tight">
+                    {preview.title}
+                  </h3>
+                  <p className="mt-5 text-sm leading-8 text-slate-600 dark:text-slate-300">
+                    {preview.preview}
+                  </p>
+                  <p className="mt-4 text-xs text-slate-500 dark:text-slate-400">
+                    Topic overview prepared for this blog listing.
+                  </p>
+
+                  <Link
+                    href={`/blog/${preview.slug}`}
+                    className="mt-7 inline-flex items-center gap-2 rounded-xl bg-teal-600 px-6 py-3.5 text-sm font-semibold text-white hover:bg-teal-700"
+                  >
+                    Continue Reading
+                    <ArrowRight className="h-4 w-4" />
+                  </Link>
+                </div>
+              </div>
+            </div>
+          </motion.section>
+        )}
+      </AnimatePresence>
+
+      {/* EXPLORE TOPICS */}
+      <section className="mx-auto max-w-7xl px-6 py-20 lg:py-24">
+        <div className="mx-auto mb-10 max-w-3xl text-center">
+          <div className="mb-4 inline-flex items-center gap-2 rounded-full bg-teal-50 px-4 py-2 text-xs font-semibold text-teal-600 dark:bg-teal-950 dark:text-teal-400">
+            <Layers className="h-4 w-4" />
+            Explore by Topic
+          </div>
+          <h2 className="text-3xl font-bold tracking-tight sm:text-4xl">
+            Discover what interests you
+          </h2>
+        </div>
+
+        <div className="grid gap-6 md:grid-cols-3">
+          {[
+            {
+              icon: Brain,
+              title: "Artificial Intelligence",
+              desc: "Explore the role of intelligent systems in modern healthcare.",
+              color: "bg-blue-50 text-blue-600 dark:bg-blue-950 dark:text-blue-400",
+            },
+            {
+              icon: FileText,
+              title: "Clinical NLP",
+              desc: "Understand clinical text processing and structured information.",
+              color: "bg-teal-50 text-teal-600 dark:bg-teal-950 dark:text-teal-400",
+            },
+            {
+              icon: ShieldCheck,
+              title: "Security & Privacy",
+              desc: "Explore responsible data handling and healthcare information protection.",
+              color: "bg-violet-50 text-violet-600 dark:bg-violet-950 dark:text-violet-400",
+            },
+          ].map((item) => (
+            <motion.a
+              key={item.title}
+              href="#articles"
+              onClick={() => {
+                setCategory(item.title);
+                setSearch("");
+                setShowSaved(false);
+              }}
+              whileHover={reduceMotion ? undefined : { y: -5 }}
+              className="group rounded-2xl border border-slate-200 bg-white p-7 shadow-sm transition-shadow hover:shadow-xl dark:border-slate-800 dark:bg-slate-900"
+            >
+              <div className={`mb-5 flex h-14 w-14 items-center justify-center rounded-2xl ${item.color}`}>
+                <item.icon className="h-7 w-7" />
+              </div>
+              <h3 className="text-lg font-bold">{item.title}</h3>
+              <p className="mt-3 text-sm leading-relaxed text-slate-500 dark:text-slate-400">
+                {item.desc}
+              </p>
+              <div className="mt-5 flex items-center justify-between text-sm font-semibold text-teal-600 dark:text-teal-400">
+                <span>
+                  {allPosts.filter((post) => post.category === item.title).length} Articles
+                </span>
+                <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" />
+              </div>
+            </motion.a>
+          ))}
+        </div>
+      </section>
+
+      {/* CALL TO ACTION */}
+      <section className="px-6 pb-20">
+        <div className="relative mx-auto max-w-7xl overflow-hidden rounded-3xl bg-gradient-to-br from-slate-950 via-teal-950 to-teal-700 px-6 py-16 text-center text-white sm:px-12">
+          <div className="pointer-events-none absolute -right-20 -top-20 h-72 w-72 rounded-full bg-cyan-400/15 blur-[80px]" />
+          <div className="pointer-events-none absolute -bottom-20 -left-20 h-72 w-72 rounded-full bg-teal-400/15 blur-[80px]" />
+
+          <div className="relative">
+            <div className="mx-auto mb-6 flex h-16 w-16 items-center justify-center rounded-2xl border border-white/20 bg-white/10">
+              <Sparkles className="h-8 w-8 text-teal-200" />
+            </div>
+            <h2 className="text-3xl font-bold tracking-tight sm:text-4xl lg:text-5xl">
+              Turn knowledge into intelligent workflows.
+            </h2>
+            <p className="mx-auto mt-5 max-w-2xl text-sm leading-relaxed text-teal-100/70 sm:text-base">
+              Go beyond reading about clinical NLP. Explore how our
+              application transforms clinical documents into structured
+              information through natural language processing.
+            </p>
+
+            <div className="mt-8 flex flex-wrap justify-center gap-4">
+              <Link
+                href="/signup"
+                className="inline-flex items-center gap-2 rounded-xl bg-white px-7 py-4 text-sm font-bold text-teal-800 hover:bg-teal-50"
+              >
+                Get Started
+                <ArrowRight className="h-4 w-4" />
+              </Link>
+              <Link
+                href="/features"
+                className="inline-flex items-center gap-2 rounded-xl border border-white/25 bg-white/5 px-7 py-4 text-sm font-semibold hover:bg-white/10"
+              >
+                Explore Features
+                <ArrowUpRight className="h-4 w-4" />
+              </Link>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <PageFooter />
+    </main>
+  );
+}
+
+/* ANIMATED BLOG ILLUSTRATION */
+
+function BlogIllustration() {
+  const reduceMotion = useReducedMotion();
+
+  return (
+    <div className="relative mx-auto w-full max-w-[460px]">
+      <div className="absolute inset-10 rounded-full bg-teal-500/20 blur-[90px]" />
+
+      <motion.div
+        animate={reduceMotion ? undefined : { y: [0, -8, 0] }}
+        transition={{ duration: 5, repeat: Infinity }}
+        className="relative rounded-3xl border border-white/15 bg-white/5 p-6 shadow-2xl backdrop-blur-xl"
+      >
+        <div className="mb-5 flex items-center justify-between border-b border-white/10 pb-5">
+          <div className="flex items-center gap-3">
+            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-teal-500/20 text-teal-300">
+              <Newspaper className="h-6 w-6" />
+            </div>
+            <div>
+              <p className="text-sm font-bold">Clinical Insights</p>
+              <p className="mt-1 text-xs text-teal-100/50">Knowledge & Innovation</p>
+            </div>
+          </div>
+          <BookOpen className="h-5 w-5 text-teal-300" />
+        </div>
+
+        <div className="relative flex h-44 items-center justify-center overflow-hidden rounded-2xl border border-teal-300/20 bg-gradient-to-br from-slate-950 to-teal-800">
+          <div className="absolute h-36 w-36 rounded-full border border-teal-300/20" />
+          <div className="absolute h-44 w-44 rounded-full border border-dashed border-teal-300/20" />
+
+          <motion.div
+            animate={reduceMotion ? undefined : { scale: [1, 1.08, 1] }}
+            transition={{ duration: 4, repeat: Infinity }}
+            className="flex h-24 w-24 items-center justify-center rounded-3xl border border-teal-300/30 bg-teal-500/20 shadow-xl shadow-teal-500/20"
+          >
+            <Brain className="h-14 w-14 text-teal-200" />
+          </motion.div>
+
+          <HeartPulse className="absolute left-6 top-6 h-7 w-7 text-teal-300/60" />
+          <Network className="absolute bottom-6 right-6 h-7 w-7 text-teal-300/60" />
+        </div>
+
+        <div className="mt-5">
+          <span className="rounded-full bg-teal-400/15 px-3 py-1 text-[10px] font-semibold text-teal-300">
+            Featured Article
+          </span>
+          <h3 className="mt-3 text-lg font-bold">
+            The intersection of AI and healthcare.
+          </h3>
+          <div className="mt-3 space-y-2">
+            <div className="h-2 w-full rounded-full bg-white/10" />
+            <div className="h-2 w-4/5 rounded-full bg-white/10" />
+            <div className="h-2 w-3/5 rounded-full bg-white/10" />
+          </div>
+        </div>
+
+        <div className="mt-6 grid grid-cols-3 gap-3">
+          {[
+            { icon: Brain, label: "AI" },
+            { icon: FileText, label: "NLP" },
+            { icon: ShieldCheck, label: "Privacy" },
+          ].map((item) => (
+            <div key={item.label} className="flex flex-col items-center gap-2 rounded-xl border border-white/10 bg-white/5 p-3">
+              <item.icon className="h-6 w-6 text-teal-300" />
+              <span className="text-xs text-teal-100/70">{item.label}</span>
+            </div>
+          ))}
+        </div>
+      </motion.div>
+    </div>
+  );
+}
+
+/* CUSTOM ARTICLE ARTWORK */
+
+function ArticleArtwork({
+  post,
+  large = false,
+}: {
+  post: Article;
+  large?: boolean;
+}) {
+  const Icon = post.icon;
+  const reduceMotion = useReducedMotion();
+
+  return (
+    <div
+      aria-hidden="true"
+      className={`relative flex items-center justify-center overflow-hidden bg-gradient-to-br ${post.gradient} ${
+        large ? "min-h-[300px] lg:min-h-[380px]" : "h-52"
+      }`}
+    >
+      <div
+        className="absolute inset-0 opacity-10"
+        style={{
+          backgroundImage:
+            "linear-gradient(#fff 1px, transparent 1px), linear-gradient(90deg, #fff 1px, transparent 1px)",
+          backgroundSize: "32px 32px",
+        }}
+      />
+
+      <div className="absolute h-52 w-52 rounded-full border border-white/10" />
+      <div className="absolute h-64 w-64 rounded-full border border-dashed border-white/10" />
+      <div className="absolute h-80 w-80 rounded-full border border-white/5" />
+      <div className="absolute h-40 w-40 rounded-full bg-cyan-400/20 blur-[65px]" />
+
+      <motion.div
+        animate={reduceMotion ? undefined : { y: [0, -5, 0] }}
+        transition={{ duration: 4, repeat: Infinity }}
+        className={`relative flex items-center justify-center rounded-3xl border border-white/20 bg-white/10 shadow-2xl backdrop-blur-xl ${
+          large ? "h-36 w-36" : "h-24 w-24"
+        }`}
+      >
+        <Icon className={`${large ? "h-20 w-20" : "h-12 w-12"} text-teal-100`} />
+      </motion.div>
+
+      <div className="absolute bottom-5 left-5 flex items-center gap-2 text-[10px] font-semibold tracking-wider text-white/60">
+        <Stethoscope className="h-4 w-4" />
+        CLINICAL NLP
       </div>
 
+      <Sparkles className="absolute right-8 top-8 h-6 w-6 text-white/20" />
+      <Activity className="absolute bottom-8 right-8 h-8 w-8 text-white/20" />
     </div>
-  )
+  );
+}
+
+/* PAGE FOOTER */
+
+function PageFooter() {
+  const groups = [
+    {
+      title: "Product",
+      links: [
+        ["Features", "/features"],
+        ["Security", "/security"],
+        ["Documentation", "/docs"],
+        ["Integrations", "/integrations"],
+      ],
+    },
+    {
+      title: "Company",
+      links: [
+        ["About Us", "/about"],
+        ["Contact", "/contact"],
+        ["Blog", "/blog"],
+      ],
+    },
+    {
+      title: "Legal",
+      links: [
+        ["Privacy Policy", "/privacy"],
+        ["Terms of Service", "/terms"],
+        ["HIPAA Information", "/hipaa"],
+      ],
+    },
+  ];
+
+  return (
+    <footer className="border-t border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-950">
+      <div className="mx-auto max-w-7xl px-6 py-12">
+        <div className="grid gap-10 sm:grid-cols-2 lg:grid-cols-5">
+          <div className="lg:col-span-2">
+            <Link href="/" className="flex w-fit items-center gap-3">
+              <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-gradient-to-br from-teal-500 to-cyan-600 text-white">
+                <Stethoscope className="h-6 w-6" />
+              </div>
+              <div>
+                <h3 className="text-lg font-bold">
+                  Clinical <span className="text-teal-600 dark:text-teal-400">NLP</span>
+                </h3>
+                <p className="text-[10px] text-slate-500 dark:text-slate-400">
+                  Healthcare Intelligence
+                </p>
+              </div>
+            </Link>
+
+            <p className="mt-5 max-w-xs text-sm leading-relaxed text-slate-500 dark:text-slate-400">
+              Transforming clinical documentation into structured
+              information through natural language processing.
+            </p>
+          </div>
+
+          {groups.map((group) => (
+            <div key={group.title}>
+              <h4 className="mb-4 text-sm font-bold">{group.title}</h4>
+              <div className="space-y-3">
+                {group.links.map(([label, href]) => (
+                  <Link
+                    key={href}
+                    href={href}
+                    className="block text-sm text-slate-500 transition-colors hover:text-teal-600 dark:text-slate-400 dark:hover:text-teal-400"
+                  >
+                    {label}
+                  </Link>
+                ))}
+              </div>
+            </div>
+          ))}
+        </div>
+
+        <div className="mt-10 flex flex-wrap items-center justify-between gap-4 border-t border-slate-200 pt-6 text-xs text-slate-500 dark:border-slate-800 dark:text-slate-400">
+          <p>© {new Date().getFullYear()} Clinical NLP. All rights reserved.</p>
+          <div className="flex items-center gap-2">
+            <Activity className="h-4 w-4 text-teal-500" />
+            Healthcare Intelligence Platform
+          </div>
+        </div>
+      </div>
+    </footer>
+  );
 }
