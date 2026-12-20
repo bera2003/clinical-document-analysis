@@ -29,6 +29,7 @@ import {
   X,
   AlertCircle,
   Loader2,
+  HeartPulse,
 } from "lucide-react";
 
 import { useAuth } from "@/context/AuthContext";
@@ -56,6 +57,11 @@ const menu = [
     name: "Entities",
     href: "/dashboard/entities",
     icon: Brain,
+  },
+  {
+    name: "EHR Integration",
+    href: "/dashboard/ehr",
+    icon: HeartPulse,
   },
   {
     name: "Analytics",
