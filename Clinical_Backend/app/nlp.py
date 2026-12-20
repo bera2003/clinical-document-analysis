@@ -6,7 +6,9 @@ import spacy
 nlp = spacy.load("en_core_web_sm")
 
 
-# Clinical terminology
+# ----------------------------------------
+# CLINICAL TERMINOLOGY
+# ----------------------------------------
 
 SYMPTOMS = [
     "chest pain",
@@ -21,6 +23,12 @@ SYMPTOMS = [
     "difficulty breathing",
     "loss of appetite",
     "weight loss",
+    "blurred vision",
+    "frequent urination",
+    "excessive thirst",
+    "night sweats",
+    "dry cough",
+    "productive cough",
     "fever",
     "cough",
     "headache",
@@ -42,6 +50,8 @@ SYMPTOMS = [
 DISEASES = [
     "type 2 diabetes mellitus",
     "type 1 diabetes mellitus",
+    "type 2 diabetes",
+    "type 1 diabetes",
     "chronic kidney disease",
     "coronary artery disease",
     "chronic obstructive pulmonary disease",
@@ -54,6 +64,9 @@ DISEASES = [
     "respiratory infection",
     "heart failure",
     "myocardial infarction",
+    "iron deficiency anemia",
+    "gastroesophageal reflux disease",
+    "rheumatoid arthritis",
     "hyperlipidemia",
     "hypertension",
     "diabetes mellitus",
@@ -75,7 +88,10 @@ DISEASES = [
     "depression",
     "anxiety",
     "osteoporosis",
-    "stroke"
+    "stroke",
+    "migraine",
+    "gastritis",
+    "epilepsy"
 ]
 
 
@@ -114,7 +130,13 @@ MEDICATIONS = [
     "finasteride",
     "vitamin d",
     "vitamin b12",
-    "folic acid"
+    "folic acid",
+    "montelukast",
+    "levocetirizine",
+    "ceftriaxone",
+    "diclofenac",
+    "glimepiride",
+    "sitagliptin"
 ]
 
 
@@ -139,6 +161,13 @@ LAB_TESTS = [
     "white blood cell count",
     "red blood cell count",
     "platelet count",
+    "liver function test",
+    "kidney function test",
+    "thyroid function test",
+    "lipid profile",
+    "serum potassium",
+    "serum sodium",
+    "c-reactive protein",
     "creatinine",
     "cholesterol",
     "triglycerides",
@@ -173,18 +202,32 @@ PROCEDURES = [
     "electrocardiogram",
     "echocardiogram",
     "blood transfusion",
+    "chest x-ray",
+    "chest x ray",
+    "abdominal ultrasound",
+    "pelvic ultrasound",
+    "brain mri",
+    "brain ct scan",
+    "chest ct scan",
+    "cardiac catheterization",
+    "coronary angiography",
+    "physical examination",
     "blood test",
     "urine test",
     "ct scan",
     "mri scan",
     "x-ray",
+    "x ray",
     "ultrasound",
     "biopsy",
     "endoscopy",
     "colonoscopy",
     "vaccination",
     "dialysis",
-    "surgery"
+    "surgery",
+    "ecg",
+    "ekg",
+    "mri"
 ]
 
 
@@ -194,7 +237,12 @@ MEDICAL_DEVICES = [
     "nebulizer",
     "pacemaker",
     "catheter",
-    "inhaler"
+    "inhaler",
+    "glucometer",
+    "pulse oximeter",
+    "ventilator",
+    "oxygen mask",
+    "insulin pump"
 ]
 
 
@@ -213,6 +261,10 @@ MEASUREMENT_TERMS = [
 ]
 
 
+# ----------------------------------------
+# CLINICAL NLP EXTRACTION ENGINE
+# ----------------------------------------
+
 def analyze_text(text):
 
     if not isinstance(text, str) or not text.strip():
@@ -224,12 +276,21 @@ def analyze_text(text):
     seen = set()
     occupied = []
 
+
+    # ------------------------------------
+    # ENTITY MANAGEMENT
+    # ------------------------------------
+
     def add_entity(value, label):
 
         if not value:
             return
 
-        value = re.sub(r"\s+", " ", str(value)).strip()
+        value = re.sub(
+            r"\s+",
+            " ",
+            str(value)
+        ).strip()
 
         value = value.strip(" ,;|")
 
@@ -248,12 +309,16 @@ def analyze_text(text):
             "label": label
         })
 
+
     def overlaps(start, end):
 
         return any(
-            start < existing_end and end > existing_start
-            for existing_start, existing_end in occupied
+            start < existing_end
+            and end > existing_start
+            for existing_start, existing_end
+            in occupied
         )
+
 
     def add_match(match, label, group=0):
 
@@ -262,13 +327,21 @@ def analyze_text(text):
         if overlaps(start, end):
             return
 
-        add_entity(match.group(group), label)
+        add_entity(
+            match.group(group),
+            label
+        )
 
         occupied.append((start, end))
 
+
     def extract_terms(terms, label):
 
-        for term in sorted(terms, key=len, reverse=True):
+        for term in sorted(
+            terms,
+            key=len,
+            reverse=True
+        ):
 
             pattern = (
                 r"(?<!\w)"
@@ -281,52 +354,244 @@ def analyze_text(text):
                 text,
                 re.IGNORECASE
             ):
+
                 add_match(match, label)
 
-    # 1. Patient names from explicit patient fields.
-    # Do not classify every PERSON entity as a patient.
+
+    # ------------------------------------
+    # 1. PATIENT NAME EXTRACTION
+    # ------------------------------------
 
     patient_pattern = (
         r"(?im)^[ \t]*"
-        r"(?:patient(?:[ \t]+name)?|name[ \t]+of[ \t]+patient)"
+        r"(?:patient(?:[ \t]+name)?"
+        r"|name[ \t]+of[ \t]+patient)"
         r"[ \t]*:[ \t]*"
         r"([^\r\n|;]{2,100})"
     )
 
-    for match in re.finditer(patient_pattern, text):
+    for match in re.finditer(
+        patient_pattern,
+        text
+    ):
 
-        name = match.group(1).strip()
+        raw_name = match.group(1)
+
+        name = raw_name.strip()
 
         name = re.split(
-            r"\s+(?:Age|Gender|DOB|Patient ID)\s*:",
+            r"\s+(?:Age|Gender|Sex|DOB|Patient ID)\s*:",
             name,
             maxsplit=1,
             flags=re.IGNORECASE
         )[0].strip()
 
-        if re.fullmatch(
-            r"[^\W\d_][\w .,'’\-]{1,99}",
-            name
-        ) and not any(char.isdigit() for char in name):
+        name = name.strip(" ,;|")
 
-            add_entity(name, "PATIENT_NAME")
+        if (
+            re.fullmatch(
+                r"[^\W\d_][\w .,'’\-]{1,99}",
+                name
+            )
+            and not any(
+                char.isdigit()
+                for char in name
+            )
+        ):
 
-            occupied.append((
-                match.start(1),
-                match.start(1) + len(name)
-            ))
+            start = (
+                match.start(1)
+                + len(raw_name)
+                - len(raw_name.lstrip())
+            )
 
-    # 2. Dates
+            end = start + len(name)
+
+            if not overlaps(start, end):
+
+                add_entity(
+                    name,
+                    "PATIENT_NAME"
+                )
+
+                occupied.append(
+                    (start, end)
+                )
+
+
+    # ------------------------------------
+    # 2. PATIENT AGE EXTRACTION
+    # ------------------------------------
+
+    age_patterns = [
+
+        # Age: 45 years
+        # Age: 45
+        # Patient Age: 45 years
+
+        (
+            r"\b(?:patient[ \t]+)?age"
+            r"[ \t]*[:=][ \t]*"
+            r"(\d{1,3}(?:[ \t]*"
+            r"(?:years?|yrs?|months?|mos?|"
+            r"weeks?|days?))?)"
+            r"(?![\w.])"
+        ),
+
+        # 45-year-old patient
+        # 45 year old patient
+        # 6-month-old infant
+
+        (
+            r"\b(\d{1,3}[ \t-]*"
+            r"(?:years?|yrs?|months?|weeks?|days?)"
+            r"[ \t-]+old)\b"
+        ),
+
+        # 45 years old
+
+        (
+            r"\b(\d{1,3}[ \t]+"
+            r"(?:years?|yrs?|months?|weeks?|days?)"
+            r"[ \t]+old)\b"
+        ),
+
+        # aged 45 years
+        # aged 45
+
+        (
+            r"\baged[ \t]+"
+            r"(\d{1,3}(?:[ \t]+"
+            r"(?:years?|yrs?|months?|weeks?|days?))?)"
+            r"(?![\w.])"
+        )
+    ]
+
+    for pattern in age_patterns:
+
+        for match in re.finditer(
+            pattern,
+            text,
+            re.IGNORECASE
+        ):
+
+            age_value = match.group(1)
+
+            number_match = re.search(
+                r"\d+",
+                age_value
+            )
+
+            if not number_match:
+                continue
+
+            age_number = int(
+                number_match.group()
+            )
+
+            # Basic validation for ages in years.
+
+            if not re.search(
+                r"\b(?:months?|mos?|weeks?|days?)\b",
+                age_value,
+                re.IGNORECASE
+            ):
+
+                if age_number > 130:
+                    continue
+
+            add_match(
+                match,
+                "AGE",
+                group=1
+            )
+
+
+    # ------------------------------------
+    # 3. DOCUMENTED GENDER EXTRACTION
+    # ------------------------------------
+
+    gender_patterns = [
+
+        # Gender: Male
+        # Sex: Female
+        # Gender: Non-binary
+
+        (
+            r"\b(?:gender|sex)"
+            r"[ \t]*[:=][ \t]*"
+            r"(non[- ]?binary|female|male|"
+            r"woman|man|other|unknown)"
+            r"\b"
+        ),
+
+        # 45-year-old male
+        # 32 years old female
+
+        (
+            r"\b\d{1,3}[ \t-]*"
+            r"(?:years?|yrs?|months?|weeks?|days?)"
+            r"[ \t-]+old[ \t]+"
+            r"(female|male|woman|man)\b"
+        ),
+
+        # Female patient
+        # Male patient
+
+        (
+            r"\b(female|male)"
+            r"[ \t]+patient\b"
+        ),
+
+        # Patient is a male
+        # Patient is female
+
+        (
+            r"\bpatient[ \t]+is[ \t]+"
+            r"(?:an?[ \t]+)?"
+            r"(female|male|woman|man)\b"
+        )
+    ]
+
+    for pattern in gender_patterns:
+
+        for match in re.finditer(
+            pattern,
+            text,
+            re.IGNORECASE
+        ):
+
+            add_match(
+                match,
+                "GENDER",
+                group=1
+            )
+
+
+    # ------------------------------------
+    # 4. DATE EXTRACTION
+    # ------------------------------------
 
     date_patterns = [
+
+        # ISO date: 2026-12-20
+
         r"\b\d{4}-\d{2}-\d{2}\b",
+
+        # Numeric date: 20/12/2026
+
         r"\b\d{1,2}[/-]\d{1,2}[/-]\d{2,4}\b",
+
+        # Written date: 20 December 2026
+
         (
             r"\b\d{1,2}\s+"
-            r"(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|"
-            r"Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|"
-            r"Aug(?:ust)?|Sep(?:tember)?|Oct(?:ober)?|"
-            r"Nov(?:ember)?|Dec(?:ember)?)"
+            r"(?:Jan(?:uary)?|Feb(?:ruary)?|"
+            r"Mar(?:ch)?|Apr(?:il)?|May|"
+            r"Jun(?:e)?|Jul(?:y)?|"
+            r"Aug(?:ust)?|Sep(?:tember)?|"
+            r"Oct(?:ober)?|Nov(?:ember)?|"
+            r"Dec(?:ember)?)"
             r"\s+\d{4}\b"
         )
     ]
@@ -338,19 +603,38 @@ def analyze_text(text):
             text,
             re.IGNORECASE
         ):
-            add_match(match, "DATE")
 
-    # 3. Clinical measurements
+            add_match(
+                match,
+                "DATE"
+            )
+
+
+    # ------------------------------------
+    # 5. CLINICAL MEASUREMENTS
+    # ------------------------------------
 
     measurement_patterns = [
+
+        # Blood pressure
+
         r"\b\d{2,3}\s*/\s*\d{2,3}\s*mmHg\b",
+
+        # Clinical measurement units
+
         (
-            r"\b\d+(?:\.\d+)?\s*"
+            r"(?<![\w.])-?\d+(?:\.\d+)?\s*"
             r"(?:mmHg|mg/dL|g/dL|mmol/L|"
             r"mEq/L|mL/min|kg/m2|kg/m²|"
-            r"bpm|cm|kg|°C|°F|IU/L|U/L)"
-            r"(?!\w)"
+            r"bpm|cm|kg|°C|°F|IU/L|U/L|"
+            r"mmol/mol|ng/mL|pg/mL|"
+            r"mg/L|g/L|µmol/L|umol/L|"
+            r"mmol/dL)"
+            r"(?![\w/])"
         ),
+
+        # Percentage measurements
+
         r"\b\d+(?:\.\d+)?\s*%"
     ]
 
@@ -361,13 +645,20 @@ def analyze_text(text):
             text,
             re.IGNORECASE
         ):
-            add_match(match, "MEASUREMENT")
 
-    # 4. Medication dosage expressions
+            add_match(
+                match,
+                "MEASUREMENT"
+            )
+
+
+    # ------------------------------------
+    # 6. MEDICATION DOSAGE EXTRACTION
+    # ------------------------------------
 
     dosage_pattern = (
         r"\b\d+(?:\.\d+)?\s*"
-        r"(?:mg|mcg|µg|ug|g|mL|IU|units?)"
+        r"(?:mg|mcg|µg|μg|ug|g|mL|IU|units?)"
         r"(?![\w/])"
     )
 
@@ -376,15 +667,31 @@ def analyze_text(text):
         text,
         re.IGNORECASE
     ):
-        add_match(match, "DOSAGE")
 
-    # 5. Clinical terminology
+        add_match(
+            match,
+            "DOSAGE"
+        )
 
-    extract_terms(DISEASES, "DIAGNOSIS")
 
-    extract_terms(MEDICATIONS, "MEDICATION")
+    # ------------------------------------
+    # 7. CLINICAL TERMINOLOGY EXTRACTION
+    # ------------------------------------
 
-    extract_terms(LAB_TESTS, "LAB_TEST")
+    extract_terms(
+        DISEASES,
+        "DIAGNOSIS"
+    )
+
+    extract_terms(
+        MEDICATIONS,
+        "MEDICATION"
+    )
+
+    extract_terms(
+        LAB_TESTS,
+        "LAB_TEST"
+    )
 
     extract_terms(
         MEASUREMENT_TERMS,
@@ -396,51 +703,88 @@ def analyze_text(text):
         "MEDICAL_DEVICE"
     )
 
-    extract_terms(PROCEDURES, "PROCEDURE")
+    extract_terms(
+        PROCEDURES,
+        "PROCEDURE"
+    )
 
-    extract_terms(SYMPTOMS, "SYMPTOM")
+    extract_terms(
+        SYMPTOMS,
+        "SYMPTOM"
+    )
 
-    extract_terms(SPECIMENS, "SPECIMEN")
+    extract_terms(
+        SPECIMENS,
+        "SPECIMEN"
+    )
 
-    # 6. Use spaCy for additional date recognition.
-    # PERSON and PRODUCT predictions are intentionally
-    # not automatically mapped to clinical categories.
+
+    # ------------------------------------
+    # 8. SPACY NLP DATE RECOGNITION
+    # ------------------------------------
 
     doc = nlp(text)
 
     for ent in doc.ents:
 
-        if overlaps(ent.start_char, ent.end_char):
+        if overlaps(
+            ent.start_char,
+            ent.end_char
+        ):
             continue
 
-        if ent.label_ == "DATE":
+        if ent.label_ != "DATE":
+            continue
 
-            add_entity(ent.text, "DATE")
+        value = ent.text.strip()
 
-            occupied.append((
-                ent.start_char,
-                ent.end_char
-            ))
+        # Do not classify age expressions
+        # as calendar dates.
 
-    # 7. Return entities in consistent category order.
+        if re.fullmatch(
+            r"\d{1,3}[ \t-]*"
+            r"(?:years?|yrs?|months?|weeks?|days?)"
+            r"(?:[ \t-]+old)?",
+            value,
+            re.IGNORECASE
+        ):
+            continue
+
+        add_entity(
+            value,
+            "DATE"
+        )
+
+        occupied.append((
+            ent.start_char,
+            ent.end_char
+        ))
+
+
+    # ------------------------------------
+    # 9. CONSISTENT CATEGORY ORDER
+    # ------------------------------------
 
     category_order = {
         "PATIENT_NAME": 0,
-        "DIAGNOSIS": 1,
-        "SYMPTOM": 2,
-        "MEDICATION": 3,
-        "DOSAGE": 4,
-        "LAB_TEST": 5,
-        "MEASUREMENT": 6,
-        "SPECIMEN": 7,
-        "PROCEDURE": 8,
-        "MEDICAL_DEVICE": 9,
-        "DATE": 10
+        "AGE": 1,
+        "GENDER": 2,
+        "DIAGNOSIS": 3,
+        "SYMPTOM": 4,
+        "MEDICATION": 5,
+        "DOSAGE": 6,
+        "LAB_TEST": 7,
+        "MEASUREMENT": 8,
+        "SPECIMEN": 9,
+        "PROCEDURE": 10,
+        "MEDICAL_DEVICE": 11,
+        "DATE": 12
     }
 
     entities.sort(
         key=lambda entity: category_order.get(
-            entity["label"], 99
+            entity["label"],
+            99
         )
     )
 
