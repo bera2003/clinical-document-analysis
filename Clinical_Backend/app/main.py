@@ -1,7 +1,17 @@
+
 import json
 import ast
+import logging
 
-from fastapi import FastAPI, UploadFile, File, Depends, HTTPException, status
+from fastapi import (
+    FastAPI,
+    UploadFile,
+    File,
+    Depends,
+    HTTPException,
+    status
+)
+
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.orm import Session
 from sqlalchemy.exc import SQLAlchemyError
@@ -15,6 +25,9 @@ from app.auth import hash_password, verify_password, router as auth_router
 from app.jwt_config import create_access_token
 from app.dependencies import get_current_user
 from app.ehr import router as ehr_router
+
+
+logger = logging.getLogger(__name__)
 
 
 # ----------------------------------------
@@ -53,8 +66,8 @@ try:
     Base.metadata.create_all(bind=engine)
     print("Database connected successfully")
 
-except SQLAlchemyError as e:
-    print("Database connection failed:", e)
+except SQLAlchemyError:
+    logger.exception("Database connection failed")
 
 
 # ----------------------------------------
@@ -62,6 +75,7 @@ except SQLAlchemyError as e:
 # ----------------------------------------
 
 def get_db():
+
     db = SessionLocal()
 
     try:
@@ -73,7 +87,6 @@ def get_db():
 
 # ----------------------------------------
 # ENTITY PARSER
-# Supports JSON and legacy Python strings
 # ----------------------------------------
 
 def parse_stored_entities(raw):
@@ -85,10 +98,12 @@ def parse_stored_entities(raw):
         parsed = raw
 
     else:
+
         try:
             parsed = json.loads(raw)
 
         except (ValueError, TypeError):
+
             try:
                 parsed = ast.literal_eval(raw)
 
@@ -125,6 +140,132 @@ def is_ehr_document(document):
 
 
 # ----------------------------------------
+# DOCUMENT SOURCE
+# ----------------------------------------
+
+def get_document_source(document):
+
+    return "ehr" if is_ehr_document(document) else "upload"
+
+
+# ----------------------------------------
+# ENTITY CATEGORY BREAKDOWN
+# ----------------------------------------
+
+def get_category_breakdown(entities):
+
+    category_counts = {}
+
+    for entity in entities:
+
+        label = entity["label"].strip().upper()
+
+        category_counts[label] = (
+            category_counts.get(label, 0) + 1
+        )
+
+    return dict(
+        sorted(
+            category_counts.items(),
+            key=lambda item: item[1],
+            reverse=True
+        )
+    )
+
+
+# ----------------------------------------
+# DOCUMENT SERIALIZATION
+# ----------------------------------------
+
+def serialize_document(document, include_content=False):
+
+    entities = parse_stored_entities(
+        document.entities
+    )
+
+    result = {
+        "id": document.id,
+
+        "filename": document.filename,
+
+        "created_at": (
+            document.created_at.isoformat()
+            if document.created_at
+            else None
+        ),
+
+        "status": document.status or "Pending",
+
+        "source": get_document_source(document),
+
+        "total_entities": len(entities),
+
+        "entity_categories": len(
+            get_category_breakdown(entities)
+        ),
+
+        "character_count": len(
+            document.extracted_text or ""
+        ),
+
+        "word_count": len(
+            (document.extracted_text or "").split()
+        ),
+
+        "extraction_method": (
+            "structured_fhir"
+            if is_ehr_document(document)
+            else "clinical_nlp"
+        )
+    }
+
+    if include_content:
+
+        result["extracted_text"] = (
+            document.extracted_text or ""
+        )
+
+        result["entities"] = entities
+
+        result["category_breakdown"] = (
+            get_category_breakdown(entities)
+        )
+
+    return result
+
+
+# ----------------------------------------
+# SECURE DOCUMENT LOOKUP
+# ----------------------------------------
+
+def get_owned_document(
+    db,
+    document_id,
+    user_id,
+    lock=False
+):
+
+    query = db.query(ClinicalDocument).filter(
+        ClinicalDocument.id == document_id,
+        ClinicalDocument.user_id == user_id
+    )
+
+    if lock:
+        query = query.with_for_update()
+
+    document = query.first()
+
+    if not document:
+
+        raise HTTPException(
+            status_code=404,
+            detail="Document not found"
+        )
+
+    return document
+
+
+# ----------------------------------------
 # USER SIGN-UP
 # ----------------------------------------
 
@@ -139,6 +280,7 @@ def signup(
     ).first()
 
     if existing_user:
+
         raise HTTPException(
             status_code=400,
             detail="Email already registered"
@@ -191,6 +333,7 @@ def login(
             db_user.password
         )
     ):
+
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid credentials"
@@ -225,12 +368,14 @@ async def upload_document(
     text = await read_file(file)
 
     if not isinstance(text, str) or not text.strip():
+
         raise HTTPException(
             status_code=400,
             detail="No readable text found in the document"
         )
 
     if len(text) > 200000:
+
         raise HTTPException(
             status_code=413,
             detail="Document text is too large"
@@ -239,12 +384,14 @@ async def upload_document(
     filename = file.filename or "Clinical_Document.txt"
 
     if len(filename) > 255:
+
         raise HTTPException(
             status_code=400,
             detail="Filename is too long"
         )
 
     if filename.startswith("EHR_Patient_"):
+
         raise HTTPException(
             status_code=400,
             detail="This filename prefix is reserved for EHR imports"
@@ -264,12 +411,18 @@ async def upload_document(
     )
 
     try:
+
         db.add(document)
         db.commit()
         db.refresh(document)
 
     except SQLAlchemyError:
+
         db.rollback()
+
+        logger.exception(
+            "Unable to save clinical document"
+        )
 
         raise HTTPException(
             status_code=500,
@@ -288,7 +441,7 @@ async def upload_document(
 
 # ----------------------------------------
 # FETCH USER DOCUMENTS (PROTECTED)
-# Supports both existing document endpoints
+# Existing endpoints preserved
 # ----------------------------------------
 
 @app.get("/documents")
@@ -308,6 +461,257 @@ def get_documents(
     )
 
     return documents
+
+
+# ----------------------------------------
+# DOCUMENT LIBRARY SUMMARY (PROTECTED)
+# Lightweight document management endpoint
+# ----------------------------------------
+
+@app.get("/api/documents/library")
+def get_document_library(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+
+    documents = (
+        db.query(ClinicalDocument)
+        .filter(
+            ClinicalDocument.user_id == current_user.id
+        )
+        .order_by(ClinicalDocument.id.desc())
+        .all()
+    )
+
+    return [
+        serialize_document(document)
+        for document in documents
+    ]
+
+
+# ----------------------------------------
+# VIEW DOCUMENT DETAILS (PROTECTED)
+# ----------------------------------------
+
+@app.get("/api/documents/{document_id}")
+def get_document_details(
+    document_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+
+    document = get_owned_document(
+        db,
+        document_id,
+        current_user.id
+    )
+
+    return serialize_document(
+        document,
+        include_content=True
+    )
+
+
+# ----------------------------------------
+# REANALYZE DOCUMENT (PROTECTED)
+# ----------------------------------------
+
+@app.post("/api/documents/{document_id}/reanalyze")
+def reanalyze_document(
+    document_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+
+    try:
+
+        document = get_owned_document(
+            db,
+            document_id,
+            current_user.id,
+            lock=True
+        )
+
+        # EHR records must retain structured extraction.
+
+        if is_ehr_document(document):
+
+            raise HTTPException(
+                status_code=409,
+                detail=(
+                    "EHR records must be reanalyzed "
+                    "through the EHR Integration workflow."
+                )
+            )
+
+        text = document.extracted_text or ""
+
+        if not text.strip():
+
+            raise HTTPException(
+                status_code=400,
+                detail="This document has no readable clinical text"
+            )
+
+        if len(text) > 200000:
+
+            raise HTTPException(
+                status_code=413,
+                detail="Document text is too large"
+            )
+
+        # Preserve the previous entity count.
+
+        previous_entities = parse_stored_entities(
+            document.entities
+        )
+
+        previous_count = len(previous_entities)
+
+        # Run the latest clinical NLP engine.
+
+        new_entities = analyze_text(text)
+
+        if not isinstance(new_entities, list):
+
+            raise HTTPException(
+                status_code=500,
+                detail="Invalid NLP extraction result"
+            )
+
+        # Update the existing record.
+        # No new document is created.
+
+        document.entities = json.dumps(
+            new_entities,
+            ensure_ascii=False
+        )
+
+        document.status = "Completed"
+
+        result = serialize_document(
+            document,
+            include_content=True
+        )
+
+        db.commit()
+
+        return {
+            "message": "Document reanalyzed successfully",
+
+            "document_id": document_id,
+
+            "previous_entity_count": previous_count,
+
+            "new_entity_count": len(new_entities),
+
+            "entity_count_change": (
+                len(new_entities) - previous_count
+            ),
+
+            "extraction_method": "clinical_nlp",
+
+            "status": "Completed",
+
+            "document": result
+        }
+
+    except HTTPException:
+
+        db.rollback()
+        raise
+
+    except SQLAlchemyError:
+
+        db.rollback()
+
+        logger.error(
+            "Database error during document reanalysis"
+        )
+
+        raise HTTPException(
+            status_code=500,
+            detail="Unable to update the clinical document"
+        )
+
+    except Exception:
+
+        db.rollback()
+
+        logger.error(
+            "Clinical document reanalysis failed"
+        )
+
+        raise HTTPException(
+            status_code=500,
+            detail="Document reanalysis failed. Please try again."
+        )
+
+
+# ----------------------------------------
+# DELETE DOCUMENT (PROTECTED)
+# ----------------------------------------
+
+@app.delete("/api/documents/{document_id}")
+def delete_document(
+    document_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+
+    try:
+
+        document = get_owned_document(
+            db,
+            document_id,
+            current_user.id,
+            lock=True
+        )
+
+        filename = document.filename
+
+        deleted_entities = len(
+            parse_stored_entities(
+                document.entities
+            )
+        )
+
+        source = get_document_source(document)
+
+        db.delete(document)
+        db.commit()
+
+        return {
+            "message": "Document deleted successfully",
+
+            "document_id": document_id,
+
+            "filename": filename,
+
+            "deleted_entities": deleted_entities,
+
+            "source": source,
+
+            "status": "Deleted"
+        }
+
+    except HTTPException:
+
+        db.rollback()
+        raise
+
+    except SQLAlchemyError:
+
+        db.rollback()
+
+        logger.error(
+            "Unable to delete clinical document"
+        )
+
+        raise HTTPException(
+            status_code=500,
+            detail="Unable to delete the clinical document"
+        )
 
 
 # ----------------------------------------
@@ -339,7 +743,9 @@ def get_extracted_entities(
 
         result.append({
             "document_id": doc.id,
+
             "filename": doc.filename,
+
             "entities": json.dumps(
                 entities,
                 ensure_ascii=False
@@ -351,7 +757,6 @@ def get_extracted_entities(
 
 # ----------------------------------------
 # DASHBOARD STATISTICS (PROTECTED)
-# Actual database-driven statistics
 # ----------------------------------------
 
 @app.get("/api/dashboard/stats")
@@ -416,7 +821,6 @@ def dashboard_stats(
 
 # ----------------------------------------
 # DASHBOARD PROCESSING HISTORY (PROTECTED)
-# Uses actual document creation timestamps
 # ----------------------------------------
 
 @app.get("/api/dashboard/logs")
@@ -454,14 +858,17 @@ def dashboard_logs(
         if document_status in {
             "failed", "error"
         }:
+
             log_status = "error"
 
         elif document_status in {
             "processing", "in progress"
         }:
+
             log_status = "processing"
 
         else:
+
             log_status = "success"
 
         logs.append({
@@ -487,7 +894,6 @@ def dashboard_logs(
 
 # ----------------------------------------
 # QUICK ENTITY EXTRACTION (PROTECTED)
-# Analyzes text without saving a document
 # ----------------------------------------
 
 @app.post("/api/extract")
@@ -499,6 +905,7 @@ def extract_entities_from_text(
     text = payload.get("text", "")
 
     if not isinstance(text, str) or not text.strip():
+
         raise HTTPException(
             status_code=400,
             detail="Please enter clinical text"
@@ -507,6 +914,7 @@ def extract_entities_from_text(
     text = text.strip()
 
     if len(text) > 20000:
+
         raise HTTPException(
             status_code=413,
             detail="Text must not exceed 20000 characters"
