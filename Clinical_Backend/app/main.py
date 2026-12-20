@@ -11,6 +11,7 @@ from app.schemas import UserCreate, UserLogin
 from app.auth import hash_password, verify_password, router as auth_router
 from app.jwt_config import create_access_token
 from app.dependencies import get_current_user
+from app.ehr import router as ehr_router
 from sqlalchemy.exc import SQLAlchemyError
 
 # ------------------------
@@ -19,6 +20,7 @@ from sqlalchemy.exc import SQLAlchemyError
 app = FastAPI(title="Clinical Document Analysis Backend")
 
 app.include_router(auth_router)
+app.include_router(ehr_router)
 
 app.add_middleware(
     CORSMiddleware,
