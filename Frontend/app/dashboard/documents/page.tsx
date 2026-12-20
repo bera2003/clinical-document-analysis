@@ -7,10 +7,15 @@ import {
   useMemo,
   useCallback,
   useRef,
+  type ReactNode,
 } from "react";
 
 import Link from "next/link";
 import { useAuth } from "@/context/AuthContext";
+
+import ClinicalSummary, {
+  type ClinicalSummaryData,
+} from "@/components/ClinicalSummary";
 
 import {
   Card,
@@ -51,7 +56,6 @@ import {
   type LucideIcon,
 } from "lucide-react";
 
-
 /* ---------- CONFIGURATION ---------- */
 
 const API_URL = (
@@ -60,7 +64,6 @@ const API_URL = (
 ).replace(/\/+$/, "");
 
 const ENTITY_PAGE_SIZE = 30;
-
 
 /* ---------- TYPES ---------- */
 
@@ -97,15 +100,11 @@ type StatusFilter =
   | "failed"
   | "other";
 
-type SortType =
-  | "newest"
-  | "oldest"
-  | "name"
-  | "entities";
+type SortType = "newest" | "oldest" | "name" | "entities";
 
 type ViewType = "list" | "grid";
 
-type PreviewTab = "text" | "entities" | "info";
+type PreviewTab = "summary" | "text" | "entities" | "info";
 
 type ActionType = "reanalyze" | "delete";
 
@@ -113,7 +112,6 @@ interface PendingAction {
   type: ActionType;
   document: ClinicalDocument;
 }
-
 
 /* ---------- HELPERS ---------- */
 
@@ -135,19 +133,22 @@ function normalizeStatus(status: string) {
   return "other";
 }
 
+function parseDate(date: string | null) {
+  if (!date) return null;
 
-function formatDate(date: string | null) {
-  if (!date) return "Not available";
-
-  const normalized = /(?:Z|[+-]\d{2}:\d{2})$/i.test(date)
+  const normalized = /(?:Z|[+-]\d{2}:?\d{2})$/i.test(date)
     ? date
     : `${date}Z`;
 
   const parsed = new Date(normalized);
 
-  if (Number.isNaN(parsed.getTime())) {
-    return "Not available";
-  }
+  return Number.isNaN(parsed.getTime()) ? null : parsed;
+}
+
+function formatDate(date: string | null) {
+  const parsed = parseDate(date);
+
+  if (!parsed) return "Not available";
 
   return parsed.toLocaleDateString("en-IN", {
     day: "2-digit",
@@ -156,7 +157,6 @@ function formatDate(date: string | null) {
   });
 }
 
-
 function formatLabel(label: string) {
   return label
     .replace(/_/g, " ")
@@ -164,13 +164,11 @@ function formatLabel(label: string) {
     .replace(/\b\w/g, (char) => char.toUpperCase());
 }
 
-
 function getFileType(filename: string) {
   return filename.includes(".")
     ? filename.split(".").pop()?.toUpperCase() || "FILE"
     : "FILE";
 }
-
 
 function getBaseFilename(filename: string) {
   return (
@@ -180,7 +178,6 @@ function getBaseFilename(filename: string) {
       .slice(0, 150) || "clinical_document"
   );
 }
-
 
 function downloadFile(
   filename: string,
@@ -196,6 +193,7 @@ function downloadFile(
   anchor.download = filename;
 
   window.document.body.appendChild(anchor);
+
   anchor.click();
   anchor.remove();
 
@@ -203,7 +201,6 @@ function downloadFile(
     URL.revokeObjectURL(url);
   }, 1000);
 }
-
 
 async function getApiError(
   response: Response,
@@ -225,7 +222,6 @@ async function getApiError(
 
   return fallback;
 }
-
 
 /* ---------- MAIN COMPONENT ---------- */
 
@@ -249,7 +245,6 @@ export default function DocumentsPage() {
     useState<StatusFilter>("all");
 
   const [sort, setSort] = useState<SortType>("newest");
-
   const [view, setView] = useState<ViewType>("list");
 
   const [selectedDocument, setSelectedDocument] =
@@ -265,7 +260,7 @@ export default function DocumentsPage() {
     useState("");
 
   const [previewTab, setPreviewTab] =
-    useState<PreviewTab>("text");
+    useState<PreviewTab>("summary");
 
   const [entityFilter, setEntityFilter] =
     useState("all");
@@ -297,7 +292,6 @@ export default function DocumentsPage() {
     useRef<AbortController | null>(null);
 
   const actionLock = useRef(false);
-
   const sessionRef = useRef(token);
 
   const copyTimer =
@@ -307,7 +301,6 @@ export default function DocumentsPage() {
 
   const isLoading = loading || authLoading;
   const isBusy = busyId !== null;
-
 
   /* ---------- FETCH DOCUMENT LIBRARY ---------- */
 
@@ -377,7 +370,6 @@ export default function DocumentsPage() {
     }
   }, [token]);
 
-
   useEffect(() => {
     if (authLoading) return;
 
@@ -397,7 +389,6 @@ export default function DocumentsPage() {
     };
   }, [authLoading, fetchDocuments]);
 
-
   useEffect(() => {
     return () => {
       if (copyTimer.current) {
@@ -405,7 +396,6 @@ export default function DocumentsPage() {
       }
     };
   }, []);
-
 
   /* ---------- DOCUMENT STATISTICS ---------- */
 
@@ -426,23 +416,18 @@ export default function DocumentsPage() {
           total + (doc.total_entities || 0),
         0
       ),
-
-      completed: documents.filter(
-        (doc) =>
-          normalizeStatus(doc.status) === "completed"
-      ).length,
     };
   }, [documents]);
 
-
-  /* ---------- SEARCH AND FILTER ---------- */
+  /* ---------- SEARCH, FILTER AND SORT ---------- */
 
   const filteredDocuments = useMemo(() => {
     const query = search.trim().toLowerCase();
 
     const result = documents.filter((doc) => {
-      const matchesSearch =
-        doc.filename.toLowerCase().includes(query);
+      const matchesSearch = doc.filename
+        .toLowerCase()
+        .includes(query);
 
       const matchesSource =
         sourceFilter === "all" ||
@@ -469,10 +454,10 @@ export default function DocumentsPage() {
       }
 
       const first =
-        new Date(a.created_at || "").getTime() || 0;
+        parseDate(a.created_at)?.getTime() || 0;
 
       const second =
-        new Date(b.created_at || "").getTime() || 0;
+        parseDate(b.created_at)?.getTime() || 0;
 
       return sort === "oldest"
         ? first - second
@@ -486,20 +471,19 @@ export default function DocumentsPage() {
     sort,
   ]);
 
-
   const clearFilters = () => {
     setSearch("");
     setSourceFilter("all");
     setStatusFilter("all");
   };
 
-
   /* ---------- DOCUMENT PREVIEW ---------- */
 
   const openDocument = useCallback(
     async (
       document: ClinicalDocument,
-      tab: PreviewTab = "text"
+      tab: PreviewTab =
+        document.source === "ehr" ? "text" : "summary"
     ) => {
       if (!token) return;
 
@@ -572,7 +556,6 @@ export default function DocumentsPage() {
     [token]
   );
 
-
   const closePreview = useCallback(() => {
     detailsController.current?.abort();
 
@@ -582,7 +565,6 @@ export default function DocumentsPage() {
     setDetailsLoading(false);
     setCopied(false);
   }, []);
-
 
   /* ---------- ENTITY FILTERING ---------- */
 
@@ -604,7 +586,6 @@ export default function DocumentsPage() {
     });
   }, [details, entityFilter, entitySearch]);
 
-
   const totalEntityPages = Math.max(
     1,
     Math.ceil(
@@ -612,18 +593,15 @@ export default function DocumentsPage() {
     )
   );
 
-
   const currentEntityPage = Math.min(
     entityPage,
     totalEntityPages
   );
 
-
   const visibleEntities = filteredEntities.slice(
     (currentEntityPage - 1) * ENTITY_PAGE_SIZE,
     currentEntityPage * ENTITY_PAGE_SIZE
   );
-
 
   /* ---------- EXPORT AND COPY ---------- */
 
@@ -636,7 +614,6 @@ export default function DocumentsPage() {
       "text/plain;charset=utf-8"
     );
   };
-
 
   const exportJSON = () => {
     if (!details) return;
@@ -659,7 +636,6 @@ export default function DocumentsPage() {
     );
   };
 
-
   const copyText = async () => {
     if (!details) return;
 
@@ -669,6 +645,7 @@ export default function DocumentsPage() {
       );
 
       setCopied(true);
+      setDetailsError("");
 
       if (copyTimer.current) {
         clearTimeout(copyTimer.current);
@@ -683,7 +660,6 @@ export default function DocumentsPage() {
       );
     }
   };
-
 
   /* ---------- DOCUMENT ACTIONS ---------- */
 
@@ -702,7 +678,6 @@ export default function DocumentsPage() {
       document,
     });
   };
-
 
   const executeAction = async () => {
     if (
@@ -757,7 +732,10 @@ export default function DocumentsPage() {
         );
       }
 
-      const data = await response.json();
+      const data =
+        action.type === "reanalyze"
+          ? await response.json()
+          : null;
 
       if (sessionRef.current !== requestToken) {
         return;
@@ -783,7 +761,8 @@ export default function DocumentsPage() {
         if (
           !updated ||
           updated.id !== document.id ||
-          !Array.isArray(updated.entities)
+          !Array.isArray(updated.entities) ||
+          typeof updated.extracted_text !== "string"
         ) {
           throw new Error(
             "Unexpected reanalysis response. Refresh the library before retrying."
@@ -823,16 +802,16 @@ export default function DocumentsPage() {
         setActionError(
           err instanceof Error
             ? err.message
-            : "Action failed. Refresh the library before retrying."
+            : "Action failed. Please try again."
         );
       }
     } finally {
       actionLock.current = false;
+
       setBusyId(null);
       setBusyAction(null);
     }
   };
-
 
   /* ---------- KEYBOARD SUPPORT ---------- */
 
@@ -854,7 +833,10 @@ export default function DocumentsPage() {
       }
     };
 
-    window.addEventListener("keydown", handleEscape);
+    window.addEventListener(
+      "keydown",
+      handleEscape
+    );
 
     return () => {
       window.removeEventListener(
@@ -868,7 +850,6 @@ export default function DocumentsPage() {
     isBusy,
     closePreview,
   ]);
-
 
   /* ---------- MAIN UI ---------- */
 
@@ -897,14 +878,13 @@ export default function DocumentsPage() {
 
           <Link
             href="/dashboard"
-            className="inline-flex items-center gap-2 rounded-xl bg-teal-600 px-5 py-3 text-sm font-medium text-white shadow-sm transition-all hover:bg-teal-700 hover:shadow-md"
+            className="inline-flex items-center gap-2 rounded-xl bg-teal-600 px-5 py-3 text-sm font-medium text-white shadow-sm transition-all hover:bg-teal-700"
           >
             <Upload className="h-4 w-4" />
             Upload Document
           </Link>
 
         </div>
-
 
         {/* HERO BANNER */}
 
@@ -930,9 +910,9 @@ export default function DocumentsPage() {
             </h2>
 
             <p className="mt-3 max-w-xl text-sm leading-relaxed text-teal-100/80 md:text-base">
-              Explore uploaded medical reports, imported FHIR
-              records and extracted clinical information
-              from one unified workspace.
+              Explore clinical summaries, uploaded medical
+              reports, imported FHIR records and extracted
+              clinical information from one workspace.
             </p>
 
             <div className="mt-6 flex flex-wrap gap-3">
@@ -953,7 +933,6 @@ export default function DocumentsPage() {
 
         </section>
 
-
         {/* SUCCESS MESSAGE */}
 
         {success && (
@@ -961,6 +940,7 @@ export default function DocumentsPage() {
             role="status"
             className="flex items-start gap-3 rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-emerald-800 dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-300"
           >
+
             <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0" />
 
             <p className="flex-1 break-words text-sm">
@@ -973,9 +953,9 @@ export default function DocumentsPage() {
             >
               <X className="h-4 w-4" />
             </button>
+
           </div>
         )}
-
 
         {/* ACTION ERROR */}
 
@@ -987,7 +967,6 @@ export default function DocumentsPage() {
             {actionError}
           </div>
         )}
-
 
         {/* DOCUMENT OVERVIEW */}
 
@@ -1056,7 +1035,6 @@ export default function DocumentsPage() {
 
         </section>
 
-
         {/* DOCUMENT LIBRARY */}
 
         <Card className="rounded-2xl border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900">
@@ -1072,13 +1050,15 @@ export default function DocumentsPage() {
                 </div>
 
                 <div>
+
                   <CardTitle className="text-xl">
                     Document Library
                   </CardTitle>
 
                   <CardDescription className="mt-1">
-                    Browse, preview and manage your clinical records.
+                    Browse, summarize and manage clinical records.
                   </CardDescription>
+
                 </div>
 
               </div>
@@ -1130,8 +1110,10 @@ export default function DocumentsPage() {
                   icon: Database,
                 },
               ].map((item) => (
+
                 <button
                   key={item.value}
+                  type="button"
                   onClick={() =>
                     setSourceFilter(
                       item.value as SourceFilter
@@ -1146,6 +1128,7 @@ export default function DocumentsPage() {
                       : "border-slate-200 text-slate-600 hover:border-teal-400 dark:border-slate-700 dark:text-slate-300"
                   }`}
                 >
+
                   <item.icon className="h-4 w-4" />
 
                   {item.label}
@@ -1155,11 +1138,12 @@ export default function DocumentsPage() {
                       ? "—"
                       : item.count}
                   </span>
+
                 </button>
+
               ))}
 
             </div>
-
 
             {/* SEARCH AND CONTROLS */}
 
@@ -1214,7 +1198,9 @@ export default function DocumentsPage() {
                 <select
                   value={sort}
                   onChange={(event) =>
-                    setSort(event.target.value as SortType)
+                    setSort(
+                      event.target.value as SortType
+                    )
                   }
                   aria-label="Sort documents"
                   className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm outline-none dark:border-slate-700 dark:bg-slate-950"
@@ -1259,7 +1245,6 @@ export default function DocumentsPage() {
 
             </div>
 
-
             {/* RESULTS COUNT */}
 
             {!isLoading && !error && (
@@ -1267,24 +1252,31 @@ export default function DocumentsPage() {
 
                 <p className="text-sm text-slate-500 dark:text-slate-400">
                   Showing{" "}
+
                   <strong className="text-slate-900 dark:text-white">
                     {filteredDocuments.length}
-                  </strong>{" "}
-                  of {documents.length} documents
+                  </strong>
+
+                  {" "}of {documents.length} documents
                 </p>
 
-                <button
-                  onClick={clearFilters}
-                  className="text-xs font-medium text-teal-600 hover:underline dark:text-teal-400"
-                >
-                  Clear filters
-                </button>
+                {(search ||
+                  sourceFilter !== "all" ||
+                  statusFilter !== "all") && (
+
+                  <button
+                    onClick={clearFilters}
+                    className="text-xs font-medium text-teal-600 hover:underline dark:text-teal-400"
+                  >
+                    Clear filters
+                  </button>
+
+                )}
 
               </div>
             )}
 
-
-            {/* LOADING / ERROR / EMPTY */}
+            {/* DOCUMENT CONTENT */}
 
             {isLoading ? (
 
@@ -1296,6 +1288,7 @@ export default function DocumentsPage() {
                 role="alert"
                 className="rounded-2xl border border-dashed border-red-200 bg-red-50/40 p-12 text-center dark:border-red-900 dark:bg-red-950/10"
               >
+
                 <AlertCircle className="mx-auto h-10 w-10 text-red-500" />
 
                 <h3 className="mt-4 font-semibold">
@@ -1313,6 +1306,7 @@ export default function DocumentsPage() {
                   <RefreshCw className="mr-2 h-4 w-4" />
                   Try Again
                 </Button>
+
               </div>
 
             ) : filteredDocuments.length === 0 ? (
@@ -1538,8 +1532,11 @@ export default function DocumentsPage() {
                     </div>
 
                     <div className="mt-4 flex items-center gap-2 text-xs text-slate-500">
+
                       <Calendar className="h-4 w-4" />
+
                       {formatDate(doc.created_at)}
+
                     </div>
 
                     <div className="mt-5 border-t border-slate-200 pt-4 dark:border-slate-800">
@@ -1575,7 +1572,6 @@ export default function DocumentsPage() {
 
         </Card>
 
-
         {/* CLINICAL NOTICE */}
 
         <div className="flex items-start gap-3 rounded-2xl border border-teal-100 bg-teal-50/60 p-5 dark:border-teal-900 dark:bg-teal-950/20">
@@ -1589,18 +1585,16 @@ export default function DocumentsPage() {
             </h3>
 
             <p className="mt-1 text-xs leading-relaxed text-slate-600 dark:text-slate-400">
-              Reanalysis updates existing extracted entities
-              without creating a duplicate document.
-              Structured EHR records are managed through
-              the FHIR integration workflow. This academic
-              platform is not intended for clinical diagnosis
-              or treatment decisions.
+              Clinical summaries organize extracted information
+              from uploaded documents. Reanalysis updates
+              existing entities without creating duplicate
+              documents. This academic platform is not intended
+              for clinical diagnosis or treatment decisions.
             </p>
 
           </div>
 
         </div>
-
 
         {/* FOOTER */}
 
@@ -1613,7 +1607,6 @@ export default function DocumentsPage() {
         </div>
 
       </div>
-
 
       {/* DOCUMENT PREVIEW DIALOG */}
 
@@ -1655,14 +1648,16 @@ export default function DocumentsPage() {
 
           </div>
 
-
           {detailsLoading ? (
 
             <div className="space-y-4 py-10">
 
               <div className="flex items-center justify-center gap-2 text-sm text-teal-600">
+
                 <Loader2 className="h-5 w-5 motion-safe:animate-spin" />
+
                 Retrieving clinical document...
+
               </div>
 
               {[1, 2, 3, 4].map((index) => (
@@ -1686,7 +1681,10 @@ export default function DocumentsPage() {
 
               <Button
                 onClick={() =>
-                  openDocument(selectedDocument)
+                  openDocument(
+                    selectedDocument,
+                    previewTab
+                  )
                 }
                 className="mt-4"
               >
@@ -1732,7 +1730,7 @@ export default function DocumentsPage() {
                     </p>
 
                     <p className="mt-1 text-xl font-bold">
-                      {item.value.toLocaleString()}
+                      {(item.value ?? 0).toLocaleString()}
                     </p>
 
                   </div>
@@ -1741,12 +1739,16 @@ export default function DocumentsPage() {
 
               </div>
 
-
               {/* PREVIEW TABS */}
 
               <div className="flex flex-wrap gap-2 border-b border-slate-200 pb-3 dark:border-slate-800">
 
                 {[
+                  {
+                    value: "summary",
+                    label: "Clinical Summary",
+                    icon: Sparkles,
+                  },
                   {
                     value: "text",
                     label: "Clinical Text",
@@ -1774,20 +1776,34 @@ export default function DocumentsPage() {
                         tab.value as PreviewTab
                       )
                     }
-                    className={`inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-xs font-medium ${
+                    className={`inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-xs font-medium transition-all ${
                       previewTab === tab.value
-                        ? "bg-teal-600 text-white"
-                        : "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300"
+                        ? "bg-teal-600 text-white shadow-sm"
+                        : "bg-slate-100 text-slate-600 hover:bg-teal-50 dark:bg-slate-800 dark:text-slate-300"
                     }`}
                   >
+
                     <tab.icon className="h-4 w-4" />
+
                     {tab.label}
+
                   </button>
 
                 ))}
 
               </div>
 
+              {/* NEW CLINICAL SUMMARY TAB */}
+
+              {previewTab === "summary" && (
+
+                <DocumentSummaryPanel
+                  key={details.id}
+                  document={details}
+                  token={token || ""}
+                />
+
+              )}
 
               {/* CLINICAL TEXT TAB */}
 
@@ -1821,14 +1837,15 @@ export default function DocumentsPage() {
                   </div>
 
                   <pre className="max-h-[420px] overflow-y-auto whitespace-pre-wrap break-words rounded-2xl border border-slate-200 bg-slate-50 p-5 font-sans text-sm leading-relaxed text-slate-700 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-300">
+
                     {details.extracted_text ||
                       "No extracted text available."}
+
                   </pre>
 
                 </div>
 
               )}
-
 
               {/* ENTITIES TAB */}
 
@@ -1868,7 +1885,9 @@ export default function DocumentsPage() {
                             : "bg-slate-100 dark:bg-slate-800"
                         }`}
                       >
+
                         {formatLabel(label)} ({count})
+
                       </button>
 
                     ))}
@@ -1969,7 +1988,6 @@ export default function DocumentsPage() {
 
               )}
 
-
               {/* FILE INFORMATION TAB */}
 
               {previewTab === "info" && (
@@ -2029,13 +2047,11 @@ export default function DocumentsPage() {
 
               )}
 
-
               {detailsError && (
                 <p role="alert" className="text-sm text-red-500">
                   {detailsError}
                 </p>
               )}
-
 
               {/* EXPORT ACTIONS */}
 
@@ -2100,7 +2116,6 @@ export default function DocumentsPage() {
 
       )}
 
-
       {/* CONFIRMATION DIALOG */}
 
       {pendingAction && (
@@ -2147,7 +2162,7 @@ export default function DocumentsPage() {
 
                 {pendingAction.type === "delete"
                   ? "This will permanently delete the stored document and its extracted entities. This action cannot be undone."
-                  : "The latest clinical NLP engine will process this document again and replace its existing extracted entities. The original extracted text and document ID will remain unchanged."}
+                  : "The latest clinical NLP engine will process this document again and replace its existing extracted entities. The extracted text and document ID will remain unchanged."}
 
               </p>
 
@@ -2228,7 +2243,7 @@ export default function DocumentsPage() {
 
             )}
 
-            <div className="flex justify-end gap-3">
+            <div className="flex flex-wrap justify-end gap-3">
 
               <Button
                 variant="outline"
@@ -2259,17 +2274,11 @@ export default function DocumentsPage() {
               >
 
                 {isBusy ? (
-
                   <Loader2 className="mr-2 h-4 w-4 motion-safe:animate-spin" />
-
                 ) : pendingAction.type === "delete" ? (
-
                   <Trash2 className="mr-2 h-4 w-4" />
-
                 ) : (
-
                   <Brain className="mr-2 h-4 w-4" />
-
                 )}
 
                 {isBusy
@@ -2292,6 +2301,317 @@ export default function DocumentsPage() {
   );
 }
 
+/* ---------- CLINICAL SUMMARY PANEL ---------- */
+
+function DocumentSummaryPanel({
+  document,
+  token,
+}: {
+  document: DocumentDetails;
+  token: string;
+}) {
+
+  const [summary, setSummary] =
+    useState<ClinicalSummaryData | null>(null);
+
+  const [loading, setLoading] = useState(true);
+
+  const [error, setError] = useState("");
+
+  const [retryCount, setRetryCount] = useState(0);
+
+  const documentId = document.id;
+  const source = document.source;
+
+  useEffect(() => {
+
+    if (source === "ehr") {
+      setLoading(false);
+      setSummary(null);
+      setError("");
+      return;
+    }
+
+    if (!token) {
+      setLoading(false);
+      setSummary(null);
+      setError("Please sign in again.");
+      return;
+    }
+
+    const controller = new AbortController();
+
+    const fetchSummary = async () => {
+
+      setLoading(true);
+      setError("");
+      setSummary(null);
+
+      try {
+
+        const response = await fetch(
+          `${API_URL}/api/documents/${documentId}/summary`,
+          {
+            headers: {
+              Authorization: `Bearer ${token}`,
+            },
+
+            cache: "no-store",
+
+            signal: controller.signal,
+          }
+        );
+
+        if (!response.ok) {
+          throw new Error(
+            await getApiError(
+              response,
+              "Unable to generate the clinical summary."
+            )
+          );
+        }
+
+        const data = await response.json();
+
+        if (
+          !data.summary ||
+          typeof data.summary !== "object" ||
+          !data.summary.patient ||
+          !data.summary.statistics ||
+          !data.summary.metadata ||
+          !Array.isArray(data.summary.diagnoses) ||
+          !Array.isArray(data.summary.symptoms) ||
+          !Array.isArray(data.summary.medications) ||
+          !Array.isArray(data.summary.laboratory_results)
+        ) {
+          throw new Error(
+            "Unexpected clinical summary response."
+          );
+        }
+
+        if (!controller.signal.aborted) {
+          setSummary(data.summary);
+        }
+
+      } catch (err) {
+
+        if (!controller.signal.aborted) {
+          setError(
+            err instanceof Error
+              ? err.message
+              : "Unable to generate the clinical summary."
+          );
+        }
+
+      } finally {
+
+        if (!controller.signal.aborted) {
+          setLoading(false);
+        }
+
+      }
+
+    };
+
+    fetchSummary();
+
+    return () => controller.abort();
+
+  }, [
+    document,
+    documentId,
+    source,
+    token,
+    retryCount,
+  ]);
+
+  /* EHR SUMMARY NOTICE */
+
+  if (source === "ehr") {
+
+    return (
+      <div className="rounded-2xl border border-violet-200 bg-violet-50/60 p-8 text-center dark:border-violet-900 dark:bg-violet-950/30">
+
+        <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-violet-100 dark:bg-violet-900">
+
+          <Database className="h-8 w-8 text-violet-600 dark:text-violet-400" />
+
+        </div>
+
+        <h3 className="mt-5 text-lg font-semibold">
+          Structured EHR Record
+        </h3>
+
+        <p className="mx-auto mt-2 max-w-lg text-sm leading-relaxed text-slate-500 dark:text-slate-400">
+
+          This record was imported from the FHIR integration
+          workspace. Clinical NLP summaries are currently
+          generated for manually uploaded clinical reports.
+          You can explore this record through the Clinical Text
+          and Extracted Entities tabs.
+
+        </p>
+
+        <Link
+          href="/dashboard/ehr"
+          className="mt-5 inline-flex items-center gap-2 rounded-xl bg-violet-600 px-5 py-3 text-sm font-medium text-white hover:bg-violet-700"
+        >
+
+          <Database className="h-4 w-4" />
+
+          Open EHR Integration
+
+          <ArrowUpRight className="h-4 w-4" />
+
+        </Link>
+
+      </div>
+    );
+
+  }
+
+  /* SUMMARY LOADING */
+
+  if (loading) {
+
+    return (
+      <div
+        role="status"
+        aria-busy="true"
+        className="space-y-5"
+      >
+
+        <div className="flex items-center gap-4 rounded-2xl border border-teal-100 bg-teal-50 p-5 dark:border-teal-900 dark:bg-teal-950/40">
+
+          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-teal-100 dark:bg-teal-900">
+
+            <Loader2 className="h-6 w-6 text-teal-600 motion-safe:animate-spin dark:text-teal-400" />
+
+          </div>
+
+          <div>
+
+            <p className="text-sm font-semibold text-teal-700 dark:text-teal-400">
+              Generating clinical summary...
+            </p>
+
+            <p className="mt-1 text-xs text-slate-500">
+              Organizing patient information and extracted clinical entities.
+            </p>
+
+          </div>
+
+        </div>
+
+        <div className="rounded-2xl border border-slate-200 p-5 dark:border-slate-800">
+
+          <SkeletonBlock className="h-6 w-48" />
+
+          <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-4">
+
+            {[1, 2, 3, 4].map((index) => (
+
+              <SkeletonBlock
+                key={index}
+                className="h-20 w-full rounded-xl"
+              />
+
+            ))}
+
+          </div>
+
+        </div>
+
+        <div className="grid gap-4 sm:grid-cols-2">
+
+          {[1, 2, 3, 4].map((index) => (
+
+            <div
+              key={index}
+              className="space-y-4 rounded-2xl border border-slate-200 p-5 dark:border-slate-800"
+            >
+
+              <SkeletonBlock className="h-5 w-36" />
+
+              <SkeletonBlock className="h-4 w-full" />
+
+              <SkeletonBlock className="h-4 w-4/5" />
+
+            </div>
+
+          ))}
+
+        </div>
+
+      </div>
+    );
+
+  }
+
+  /* SUMMARY ERROR */
+
+  if (error) {
+
+    return (
+      <div
+        role="alert"
+        className="rounded-2xl border border-red-200 bg-red-50/50 p-8 text-center dark:border-red-900 dark:bg-red-950/20"
+      >
+
+        <AlertCircle className="mx-auto h-10 w-10 text-red-500" />
+
+        <h3 className="mt-4 font-semibold">
+          Unable to generate clinical summary
+        </h3>
+
+        <p className="mt-2 text-sm text-slate-500 dark:text-slate-400">
+          {error}
+        </p>
+
+        <Button
+          onClick={() =>
+            setRetryCount((previous) => previous + 1)
+          }
+          className="mt-5 rounded-xl bg-teal-600 text-white hover:bg-teal-700"
+        >
+
+          <RefreshCw className="mr-2 h-4 w-4" />
+
+          Try Again
+
+        </Button>
+
+      </div>
+    );
+
+  }
+
+  /* SUMMARY RESULT */
+
+  if (!summary) {
+
+    return (
+      <div className="rounded-2xl border border-dashed border-slate-200 p-8 text-center dark:border-slate-700">
+
+        <FileText className="mx-auto h-10 w-10 text-slate-400" />
+
+        <p className="mt-3 text-sm text-slate-500">
+          No clinical summary is available.
+        </p>
+
+      </div>
+    );
+
+  }
+
+  return (
+    <ClinicalSummary
+      summary={summary}
+      filename={document.filename}
+    />
+  );
+
+}
 
 /* ---------- DOCUMENT ICON ---------- */
 
@@ -2300,6 +2620,7 @@ function DocumentIcon({
 }: {
   document: ClinicalDocument;
 }) {
+
   const isEHR = document.source === "ehr";
 
   const Icon = isEHR
@@ -2316,11 +2637,12 @@ function DocumentIcon({
           : "bg-blue-50 text-blue-600 dark:bg-blue-950 dark:text-blue-400"
       }`}
     >
+
       <Icon className="h-6 w-6" />
+
     </div>
   );
 }
-
 
 /* ---------- SOURCE BADGE ---------- */
 
@@ -2329,6 +2651,7 @@ function SourceBadge({
 }: {
   source: ClinicalDocument["source"];
 }) {
+
   return (
     <span
       className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-3 py-1.5 text-xs font-medium ${
@@ -2337,6 +2660,7 @@ function SourceBadge({
           : "bg-blue-50 text-blue-700 dark:bg-blue-950 dark:text-blue-400"
       }`}
     >
+
       {source === "ehr" ? (
         <Database className="h-3.5 w-3.5" />
       ) : (
@@ -2344,10 +2668,10 @@ function SourceBadge({
       )}
 
       {source === "ehr" ? "EHR Record" : "Upload"}
+
     </span>
   );
 }
-
 
 /* ---------- STATUS BADGE ---------- */
 
@@ -2356,9 +2680,11 @@ function StatusBadge({
 }: {
   status: string;
 }) {
+
   const normalized = normalizeStatus(status);
 
   const completed = normalized === "completed";
+
   const failed = normalized === "failed";
 
   const Icon = completed
@@ -2377,13 +2703,14 @@ function StatusBadge({
           : "bg-amber-50 text-amber-700 dark:bg-amber-950 dark:text-amber-400"
       }`}
     >
+
       <Icon className="h-3.5 w-3.5" />
 
       {completed ? "Completed" : status || "Unknown"}
+
     </span>
   );
 }
-
 
 /* ---------- DOCUMENT ACTIONS ---------- */
 
@@ -2402,6 +2729,7 @@ function DocumentActions({
   onAnalyze: () => void;
   onDelete: () => void;
 }) {
+
   return (
     <div className="flex flex-wrap items-center gap-2">
 
@@ -2412,8 +2740,11 @@ function DocumentActions({
         onClick={onView}
         className="rounded-lg"
       >
+
         <Eye className="mr-1.5 h-4 w-4" />
+
         View
+
       </Button>
 
       {document.source === "ehr" ? (
@@ -2421,6 +2752,7 @@ function DocumentActions({
         <Link
           href="/dashboard/ehr"
           aria-disabled={disabled}
+          tabIndex={disabled ? -1 : undefined}
           onClick={(event) => {
             if (disabled) event.preventDefault();
           }}
@@ -2430,8 +2762,11 @@ function DocumentActions({
               : ""
           }`}
         >
+
           <Database className="h-4 w-4" />
+
           Manage EHR
+
         </Link>
 
       ) : (
@@ -2478,7 +2813,6 @@ function DocumentActions({
   );
 }
 
-
 /* ---------- STATISTICS CARD ---------- */
 
 function StatCard({
@@ -2500,10 +2834,14 @@ function StatCard({
   active?: boolean;
   onClick?: () => void;
 }) {
+
   const colors: Record<string, string> = {
     blue: "bg-blue-50 text-blue-600 dark:bg-blue-950 dark:text-blue-400",
+
     teal: "bg-teal-50 text-teal-600 dark:bg-teal-950 dark:text-teal-400",
+
     purple: "bg-violet-50 text-violet-600 dark:bg-violet-950 dark:text-violet-400",
+
     orange: "bg-amber-50 text-amber-600 dark:bg-amber-950 dark:text-amber-400",
   };
 
@@ -2515,6 +2853,7 @@ function StatCard({
     }`;
 
   const content = (
+
     <>
 
       <div className="flex items-center justify-between">
@@ -2542,9 +2881,11 @@ function StatCard({
       ) : (
 
         <p className="mt-5 text-4xl font-bold tracking-tight text-slate-900 dark:text-white">
+
           {typeof value === "number"
             ? value.toLocaleString()
             : value}
+
         </p>
 
       )}
@@ -2558,11 +2899,14 @@ function StatCard({
       </p>
 
     </>
+
   );
 
   if (onClick) {
+
     return (
       <button
+        type="button"
         onClick={onClick}
         aria-pressed={active}
         aria-busy={loading}
@@ -2571,15 +2915,19 @@ function StatCard({
         {content}
       </button>
     );
+
   }
 
   return (
-    <div className={className} aria-busy={loading}>
+    <div
+      className={className}
+      aria-busy={loading}
+    >
       {content}
     </div>
   );
-}
 
+}
 
 /* ---------- SKELETON BLOCK ---------- */
 
@@ -2588,14 +2936,15 @@ function SkeletonBlock({
 }: {
   className?: string;
 }) {
+
   return (
     <div
       aria-hidden="true"
       className={`clinical-shimmer rounded-lg bg-slate-200 dark:bg-slate-800 ${className}`}
     />
   );
-}
 
+}
 
 /* ---------- DOCUMENT SKELETON ---------- */
 
@@ -2604,13 +2953,16 @@ function DocumentSkeleton({
 }: {
   view: ViewType;
 }) {
+
   return (
     <div role="status" className="space-y-4">
 
       <div className="flex items-center gap-3 rounded-xl border border-teal-100 bg-teal-50/70 p-4 dark:border-teal-900 dark:bg-teal-950/30">
 
         <div className="rounded-xl bg-teal-100 p-3 dark:bg-teal-900">
+
           <Loader2 className="h-5 w-5 text-teal-600 motion-safe:animate-spin dark:text-teal-400" />
+
         </div>
 
         <div>
@@ -2696,8 +3048,8 @@ function DocumentSkeleton({
 
     </div>
   );
-}
 
+}
 
 /* ---------- DETAIL ROW ---------- */
 
@@ -2708,6 +3060,7 @@ function DetailRow({
   label: string;
   value: string;
 }) {
+
   return (
     <div className="rounded-xl bg-slate-50 p-4 dark:bg-slate-950">
 
@@ -2721,8 +3074,8 @@ function DetailRow({
 
     </div>
   );
-}
 
+}
 
 /* ---------- ACCESSIBLE MODAL ---------- */
 
@@ -2735,25 +3088,30 @@ function Modal({
   confirmation = false,
 }: {
   title: string;
-  children: React.ReactNode;
+  children: ReactNode;
   onClose: () => void;
   locked?: boolean;
   wide?: boolean;
   confirmation?: boolean;
 }) {
+
   const modalRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
+
     const previousFocus =
       window.document.activeElement as HTMLElement | null;
 
     modalRef.current?.focus();
 
     return () => {
+
       if (previousFocus?.isConnected) {
         previousFocus.focus();
       }
+
     };
+
   }, []);
 
   return (
@@ -2774,6 +3132,7 @@ function Modal({
         aria-label={title}
         onClick={(event) => event.stopPropagation()}
         onKeyDown={(event) => {
+
           if (event.key !== "Tab") return;
 
           const focusable =
@@ -2796,20 +3155,28 @@ function Modal({
 
           if (
             event.shiftKey &&
-            (active === first || active === modalRef.current)
+            (
+              active === first ||
+              active === modalRef.current
+            )
           ) {
+
             event.preventDefault();
             last.focus();
+
           } else if (
             !event.shiftKey &&
             active === last
           ) {
+
             event.preventDefault();
             first.focus();
+
           }
+
         }}
         className={`max-h-[90dvh] w-full overflow-y-auto rounded-3xl border border-slate-200 bg-white p-6 text-slate-900 shadow-2xl outline-none animate-in fade-in zoom-in-95 dark:border-slate-800 dark:bg-slate-900 dark:text-white ${
-          wide ? "max-w-5xl" : "max-w-lg"
+          wide ? "max-w-6xl" : "max-w-lg"
         }`}
       >
 
@@ -2825,7 +3192,9 @@ function Modal({
             aria-label="Close dialog"
             className="rounded-xl p-2 text-slate-400 hover:bg-slate-100 disabled:opacity-40 dark:hover:bg-slate-800"
           >
+
             <X className="h-5 w-5" />
+
           </button>
 
         </div>
@@ -2836,4 +3205,5 @@ function Modal({
 
     </div>
   );
+
 }
