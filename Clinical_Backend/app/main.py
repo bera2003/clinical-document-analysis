@@ -20,6 +20,7 @@ from app.database import engine, SessionLocal
 from app.models import Base, ClinicalDocument, User
 from app.file_reader import read_file
 from app.nlp import analyze_text
+from app.clinical_summary import generate_clinical_summary
 from app.schemas import UserCreate, UserLogin
 from app.auth import hash_password, verify_password, router as auth_router
 from app.jwt_config import create_access_token
@@ -892,8 +893,9 @@ def dashboard_logs(
     return logs
 
 
+
 # ----------------------------------------
-# QUICK ENTITY EXTRACTION (PROTECTED)
+# QUICK ENTITY EXTRACTION AND SUMMARY
 # ----------------------------------------
 
 @app.post("/api/extract")
@@ -920,26 +922,146 @@ def extract_entities_from_text(
             detail="Text must not exceed 20000 characters"
         )
 
-    entities = analyze_text(text)
+    try:
 
-    category_counts = {}
+        # Extract clinical entities.
 
-    for entity in entities:
+        entities = analyze_text(text)
 
-        label = entity["label"]
+        category_counts = {}
 
-        category_counts[label] = (
-            category_counts.get(label, 0) + 1
+        for entity in entities:
+
+            label = entity["label"]
+
+            category_counts[label] = (
+                category_counts.get(label, 0) + 1
+            )
+
+        # Generate structured clinical summary.
+
+        summary = generate_clinical_summary(
+            text=text,
+            entities=entities,
+            source="quick_extraction"
         )
 
-    return {
-        "message": "Clinical text analyzed successfully",
+        return {
+            "message": (
+                "Clinical text analyzed successfully"
+            ),
 
-        "entities": entities,
+            "entities": entities,
 
-        "total_entities": len(entities),
+            "total_entities": len(entities),
 
-        "category_breakdown": category_counts,
+            "category_breakdown": category_counts,
 
-        "status": "Completed"
-    }
+            "summary": summary,
+
+            "status": "Completed"
+        }
+
+    except Exception:
+
+        logger.error(
+            "Quick clinical extraction failed"
+        )
+
+        raise HTTPException(
+            status_code=500,
+            detail="Unable to analyze clinical text"
+        )
+
+    
+
+# ----------------------------------------
+# INTELLIGENT CLINICAL SUMMARY (PROTECTED)
+# ----------------------------------------
+
+@app.get("/api/documents/{document_id}/summary")
+def get_clinical_summary(
+    document_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+
+    document = get_owned_document(
+        db,
+        document_id,
+        current_user.id
+    )
+
+    # Structured EHR summaries require separate
+    # resource-level processing.
+
+    if is_ehr_document(document):
+
+        raise HTTPException(
+            status_code=409,
+            detail=(
+                "Structured EHR summaries are not "
+                "supported by this endpoint yet."
+            )
+        )
+
+    text = document.extracted_text or ""
+
+    if not text.strip():
+
+        raise HTTPException(
+            status_code=400,
+            detail="No clinical text available"
+        )
+
+    if len(text) > 200000:
+
+        raise HTTPException(
+            status_code=413,
+            detail="Document text is too large"
+        )
+
+    entities = parse_stored_entities(
+        document.entities
+    )
+
+    try:
+
+        summary = generate_clinical_summary(
+            text=text,
+            entities=entities,
+            source="upload"
+        )
+
+        return {
+            "message": (
+                "Clinical summary generated successfully"
+            ),
+
+            "document_id": document.id,
+
+            "filename": document.filename,
+
+            "created_at": (
+                document.created_at.isoformat()
+                if document.created_at
+                else None
+            ),
+
+            "summary": summary,
+
+            "status": "Completed"
+        }
+
+    except Exception:
+
+        logger.error(
+            "Clinical summary generation failed"
+        )
+
+        raise HTTPException(
+            status_code=500,
+            detail=(
+                "Unable to generate clinical summary"
+            )
+        )
