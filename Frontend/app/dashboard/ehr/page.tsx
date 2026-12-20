@@ -2,8 +2,10 @@
 "use client";
 
 import { useEffect, useState, useCallback } from "react";
+import { useAuth } from "@/context/AuthContext";
 import { motion } from "framer-motion";
 import Link from "next/link";
+
 import {
   Activity,
   ArrowUpRight,
@@ -23,10 +25,14 @@ import {
   ChevronRight,
   LockKeyhole,
   Layers3,
+  Loader2,
 } from "lucide-react";
 
 const API_URL =
+  process.env.NEXT_PUBLIC_API_URL ||
   "https://clinical-document-analysis.onrender.com";
+
+/* ---------- TYPES ---------- */
 
 interface FHIRStatus {
   connected: boolean;
@@ -59,6 +65,8 @@ interface HistoryResponse {
   documents: ImportedDocument[];
 }
 
+/* ---------- STYLES ---------- */
+
 const cardStyle =
   "rounded-2xl border border-slate-200/80 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900/70";
 
@@ -67,18 +75,22 @@ const fadeUp = {
   visible: { opacity: 1, y: 0 },
 };
 
+/* ---------- API ---------- */
+
 async function fetchEHR<T>(
   endpoint: string,
-  token: string
+  token: string,
+  signal?: AbortSignal
 ): Promise<T> {
   const response = await fetch(
-    `${API_URL}/api/ehr/${endpoint}`,
+    `${API_URL.replace(/\/+$/, "")}/api/ehr/${endpoint}`,
     {
       headers: {
         Authorization: `Bearer ${token}`,
         Accept: "application/json",
       },
       cache: "no-store",
+      signal,
     }
   );
 
@@ -97,7 +109,11 @@ async function fetchEHR<T>(
   return response.json();
 }
 
+/* ---------- MAIN COMPONENT ---------- */
+
 export default function EHRPage() {
+  const { token, loading: authLoading } = useAuth();
+
   const [status, setStatus] =
     useState<FHIRStatus | null>(null);
 
@@ -111,66 +127,85 @@ export default function EHRPage() {
   const [documentTotal, setDocumentTotal] = useState(0);
 
   const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState("");
   const [search, setSearch] = useState("");
 
   const [lastUpdated, setLastUpdated] =
     useState<string | null>(null);
 
-  const loadData = useCallback(async () => {
-    setRefreshing(true);
-    setError("");
+  const isLoading = loading || authLoading;
 
-    try {
-      const token = localStorage.getItem("token");
+  /* ---------- FETCH EHR DATA ---------- */
 
-      if (!token) {
-        throw new Error(
-          "Please sign in to access EHR integration."
+  const loadData = useCallback(
+    async (signal?: AbortSignal) => {
+      setLoading(true);
+      setError("");
+
+      try {
+        if (!token) {
+          throw new Error(
+            "Please sign in to access EHR integration."
+          );
+        }
+
+        const [statusData, patientData, historyData] =
+          await Promise.all([
+            fetchEHR<FHIRStatus>("status", token, signal),
+            fetchEHR<PatientResponse>("patients", token, signal),
+            fetchEHR<HistoryResponse>("history", token, signal),
+          ]);
+
+        if (signal?.aborted) return;
+
+        setStatus(statusData);
+        setPatients(patientData.patients);
+        setDocuments(historyData.documents);
+        setPatientTotal(patientData.total);
+        setDocumentTotal(historyData.total);
+
+        setLastUpdated(
+          new Date().toLocaleTimeString([], {
+            hour: "2-digit",
+            minute: "2-digit",
+          })
         );
+      } catch (err) {
+        if (signal?.aborted) return;
+
+        setError(
+          err instanceof Error
+            ? err.message
+            : "Unable to connect to the EHR service."
+        );
+      } finally {
+        if (!signal?.aborted) {
+          setLoading(false);
+        }
       }
-
-      const [statusData, patientData, historyData] =
-        await Promise.all([
-          fetchEHR<FHIRStatus>("status", token),
-          fetchEHR<PatientResponse>("patients", token),
-          fetchEHR<HistoryResponse>("history", token),
-        ]);
-
-      setStatus(statusData);
-      setPatients(patientData.patients);
-      setDocuments(historyData.documents);
-      setPatientTotal(patientData.total);
-      setDocumentTotal(historyData.total);
-
-      setLastUpdated(
-        new Date().toLocaleTimeString([], {
-          hour: "2-digit",
-          minute: "2-digit",
-        })
-      );
-    } catch (err) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : "Unable to connect to the EHR service."
-      );
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
-    }
-  }, []);
+    },
+    [token]
+  );
 
   useEffect(() => {
-    loadData();
-  }, [loadData]);
+    if (authLoading) return;
+
+    const controller = new AbortController();
+
+    loadData(controller.signal);
+
+    return () => controller.abort();
+  }, [authLoading, loadData]);
+
+  /* ---------- SEARCH ---------- */
 
   const filteredPatients = patients.filter((patient) =>
     `${patient.name} ${patient.id} ${patient.gender}`
       .toLowerCase()
-      .includes(search.toLowerCase())
+      .includes(search.trim().toLowerCase())
   );
+
+  /* ---------- STATISTICS ---------- */
 
   const metrics = [
     {
@@ -183,7 +218,7 @@ export default function EHRPage() {
       description: "External FHIR server",
       icon: Activity,
       color:
-        "bg-teal-50 text-teal-600 dark:bg-teal-500/10 dark:text-teal-400",
+        "bg-teal-50 text-teal-600 dark:bg-teal-950 dark:text-teal-400",
     },
     {
       label: "FHIR Version",
@@ -191,7 +226,7 @@ export default function EHRPage() {
       description: "Interoperability standard",
       icon: Layers3,
       color:
-        "bg-blue-50 text-blue-600 dark:bg-blue-500/10 dark:text-blue-400",
+        "bg-blue-50 text-blue-600 dark:bg-blue-950 dark:text-blue-400",
     },
     {
       label: "Available Patients",
@@ -199,7 +234,7 @@ export default function EHRPage() {
       description: "Approved patient records",
       icon: Users,
       color:
-        "bg-violet-50 text-violet-600 dark:bg-violet-500/10 dark:text-violet-400",
+        "bg-purple-50 text-purple-600 dark:bg-purple-950 dark:text-purple-400",
     },
     {
       label: "Import History",
@@ -207,7 +242,7 @@ export default function EHRPage() {
       description: "Records in recent history",
       icon: FileText,
       color:
-        "bg-amber-50 text-amber-600 dark:bg-amber-500/10 dark:text-amber-400",
+        "bg-amber-50 text-amber-600 dark:bg-amber-950 dark:text-amber-400",
     },
   ];
 
@@ -216,9 +251,10 @@ export default function EHRPage() {
       initial="hidden"
       animate="visible"
       transition={{ staggerChildren: 0.07 }}
-      className="mx-auto max-w-[1600px] space-y-6 p-4 sm:p-6 lg:p-8"
+      className="mx-auto max-w-[1600px] space-y-7 p-4 sm:p-6 lg:p-8"
     >
-      {/* Page Header */}
+
+      {/* ---------- PAGE HEADER ---------- */}
 
       <motion.div
         variants={fadeUp}
@@ -227,7 +263,9 @@ export default function EHRPage() {
         <div>
           <div className="mb-2 flex items-center gap-2 text-xs font-medium text-slate-500 dark:text-slate-400">
             Dashboard
+
             <ChevronRight className="h-3.5 w-3.5" />
+
             <span className="text-teal-600 dark:text-teal-400">
               EHR Integration
             </span>
@@ -244,21 +282,21 @@ export default function EHRPage() {
         </div>
 
         <button
-          onClick={loadData}
-          disabled={refreshing}
-          className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-medium text-slate-700 transition hover:border-teal-300 hover:text-teal-600 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
+          onClick={() => loadData()}
+          disabled={isLoading || !token}
+          className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-medium text-slate-700 transition hover:border-teal-300 hover:text-teal-600 disabled:opacity-60 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
         >
           <RefreshCw
             className={`h-4 w-4 ${
-              refreshing ? "animate-spin" : ""
+              isLoading ? "motion-safe:animate-spin" : ""
             }`}
           />
 
-          {refreshing ? "Refreshing..." : "Refresh Data"}
+          {isLoading ? "Loading EHR Data..." : "Refresh Data"}
         </button>
       </motion.div>
 
-      {/* Hero Banner */}
+      {/* ---------- HERO BANNER ---------- */}
 
       <motion.div
         variants={fadeUp}
@@ -269,7 +307,9 @@ export default function EHRPage() {
         <div className="pointer-events-none absolute -bottom-24 left-1/3 h-64 w-64 rounded-full bg-cyan-400/10 blur-3xl" />
 
         <div className="relative flex flex-col justify-between gap-8 lg:flex-row lg:items-center">
+
           <div className="max-w-2xl">
+
             <div className="mb-5 inline-flex items-center gap-2 rounded-full border border-teal-400/20 bg-teal-400/10 px-3 py-1.5 text-xs font-medium text-teal-300">
               <HeartPulse className="h-3.5 w-3.5" />
               Clinical Interoperability
@@ -277,6 +317,7 @@ export default function EHRPage() {
 
             <h2 className="text-2xl font-bold tracking-tight sm:text-3xl">
               Connected healthcare.
+
               <span className="mt-1 block text-teal-300">
                 Intelligent clinical insights.
               </span>
@@ -290,6 +331,7 @@ export default function EHRPage() {
             </p>
 
             <div className="mt-6 flex flex-wrap gap-3">
+
               <span className="flex items-center gap-2 rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-xs text-slate-200">
                 <ShieldCheck className="h-4 w-4 text-teal-300" />
                 Authenticated Access
@@ -304,52 +346,75 @@ export default function EHRPage() {
                 <Database className="h-4 w-4 text-teal-300" />
                 Synthetic Demo Data
               </span>
+
             </div>
           </div>
 
-          <div className="min-w-[220px] rounded-2xl border border-white/10 bg-white/5 p-5 backdrop-blur-md">
+          {/* CONNECTION STATUS */}
+
+          <div
+            aria-busy={isLoading}
+            className="min-w-[220px] rounded-2xl border border-white/10 bg-white/5 p-5 backdrop-blur-md"
+          >
             <Server className="mb-4 h-8 w-8 text-teal-300" />
 
             <p className="text-xs text-slate-400">
               Integration Status
             </p>
 
-            <div className="mt-2 flex items-center gap-2">
-              <span
-                className={`h-2.5 w-2.5 rounded-full ${
-                  loading
-                    ? "animate-pulse bg-amber-400"
-                    : status?.connected && !error
-                    ? "bg-emerald-400"
-                    : "bg-slate-400"
-                }`}
-              />
+            {isLoading ? (
+              <div className="mt-3 space-y-3">
+                <div
+                  role="status"
+                  className="flex items-center gap-2 text-sm font-semibold text-teal-300"
+                >
+                  <Loader2 className="h-5 w-5 motion-safe:animate-spin" />
+                  Connecting...
+                </div>
 
-              <span className="text-lg font-semibold">
-                {loading
-                  ? "Connecting..."
-                  : error
-                  ? "Status unknown"
-                  : status?.connected
-                  ? "Operational"
-                  : "Unavailable"}
-              </span>
-            </div>
+                <div
+                  aria-hidden="true"
+                  className="clinical-shimmer h-3 w-32 rounded-lg bg-white/10"
+                />
+              </div>
+            ) : (
+              <>
+                <div className="mt-2 flex items-center gap-2">
 
-            <p className="mt-3 text-xs text-slate-400">
-              {lastUpdated
-                ? `Last checked at ${lastUpdated}`
-                : "FHIR server monitoring"}
-            </p>
+                  <span
+                    className={`h-2.5 w-2.5 rounded-full ${
+                      status?.connected && !error
+                        ? "bg-emerald-400"
+                        : "bg-slate-400"
+                    }`}
+                  />
+
+                  <span className="text-lg font-semibold">
+                    {error
+                      ? "Status unknown"
+                      : status?.connected
+                      ? "Connected"
+                      : "Unavailable"}
+                  </span>
+                </div>
+
+                <p className="mt-3 text-xs text-slate-400">
+                  {lastUpdated
+                    ? `Last checked at ${lastUpdated}`
+                    : "FHIR server monitoring"}
+                </p>
+              </>
+            )}
           </div>
         </div>
       </motion.div>
 
-      {/* Error Message */}
+      {/* ---------- ERROR MESSAGE ---------- */}
 
-      {error && (
+      {error && !isLoading && (
         <motion.div
           variants={fadeUp}
+          role="alert"
           className="flex items-start gap-3 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700 dark:border-red-900/50 dark:bg-red-950/30 dark:text-red-400"
         >
           <AlertCircle className="mt-0.5 h-5 w-5 shrink-0" />
@@ -358,58 +423,89 @@ export default function EHRPage() {
             <p className="font-semibold">
               Unable to refresh EHR data
             </p>
+
             <p className="mt-1">{error}</p>
           </div>
         </motion.div>
       )}
 
-      {/* Metrics */}
+      {/* ---------- STATISTICS CARDS ---------- */}
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        {metrics.map((metric) => (
-          <motion.div
-            key={metric.label}
-            variants={fadeUp}
-            whileHover={{ y: -4 }}
-            className={`${cardStyle} p-5 transition-shadow hover:shadow-md`}
-          >
-            <div className="flex items-center justify-between">
-              <div
-                className={`rounded-xl p-3 ${metric.color}`}
-              >
-                <metric.icon className="h-5 w-5" />
+      <section
+        className="space-y-3"
+        aria-busy={isLoading}
+      >
+        <div className="flex flex-wrap items-center justify-between gap-3">
+
+          <h2 className="text-lg font-semibold text-slate-900 dark:text-white">
+            Integration Overview
+          </h2>
+
+          {isLoading && (
+            <div
+              role="status"
+              className="inline-flex items-center gap-2 rounded-full border border-teal-100 bg-teal-50 px-3 py-1.5 text-xs font-medium text-teal-700 dark:border-teal-900 dark:bg-teal-950 dark:text-teal-400"
+            >
+              <Loader2 className="h-3.5 w-3.5 motion-safe:animate-spin" />
+              Loading EHR statistics...
+            </div>
+          )}
+        </div>
+
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+
+          {metrics.map((metric) => (
+            <motion.div
+              key={metric.label}
+              variants={fadeUp}
+              whileHover={isLoading ? undefined : { y: -4 }}
+              className={`${cardStyle} group p-5 transition-shadow hover:shadow-md`}
+            >
+              <div className="flex items-center justify-between">
+
+                <div className={`rounded-xl p-3 ${metric.color}`}>
+                  <metric.icon className="h-6 w-6" />
+                </div>
+
+                {isLoading ? (
+                  <Loader2 className="h-5 w-5 text-teal-500 motion-safe:animate-spin" />
+                ) : (
+                  <ArrowUpRight className="h-5 w-5 text-slate-300 transition-colors group-hover:text-teal-500 dark:text-slate-600" />
+                )}
               </div>
 
-              <ArrowUpRight className="h-4 w-4 text-slate-400" />
-            </div>
+              {isLoading ? (
+                <div className="mt-5 flex h-10 items-center">
+                  <SkeletonBlock className="h-9 w-28" />
+                </div>
+              ) : (
+                <h3 className="mt-5 flex min-h-10 items-center text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
+                  {error ? "—" : metric.value}
+                </h3>
+              )}
 
-            <p className="mt-5 text-sm font-medium text-slate-500 dark:text-slate-400">
-              {metric.label}
-            </p>
+              <p className="mt-2 text-sm font-medium text-slate-500 dark:text-slate-400">
+                {metric.label}
+              </p>
 
-            {loading ? (
-              <div className="clinical-shimmer mt-2 h-8 w-28 rounded-lg bg-slate-200 dark:bg-slate-800" />
-            ) : (
-              <h3 className="mt-1 text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
-                {error ? "—" : metric.value}
-              </h3>
-            )}
+              <p className="mt-2 text-xs text-slate-400">
+                {metric.description}
+              </p>
+            </motion.div>
+          ))}
+        </div>
+      </section>
 
-            <p className="mt-2 text-xs text-slate-400">
-              {metric.description}
-            </p>
-          </motion.div>
-        ))}
-      </div>
-
-      {/* Server Details */}
+      {/* ---------- SERVER DETAILS ---------- */}
 
       <motion.section
         variants={fadeUp}
+        aria-busy={isLoading}
         className={`${cardStyle} p-5 sm:p-6`}
       >
         <div className="flex items-center gap-3">
-          <div className="rounded-xl bg-teal-50 p-3 text-teal-600 dark:bg-teal-500/10 dark:text-teal-400">
+
+          <div className="rounded-xl bg-teal-50 p-3 text-teal-600 dark:bg-teal-950 dark:text-teal-400">
             <Server className="h-5 w-5" />
           </div>
 
@@ -424,7 +520,17 @@ export default function EHRPage() {
           </div>
         </div>
 
+        {isLoading && (
+          <div className="mt-5">
+            <LoadingMessage
+              title="Connecting to FHIR server..."
+              description="Please wait while the healthcare connection is checked."
+            />
+          </div>
+        )}
+
         <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+
           {[
             ["Server", status?.server || "—"],
             ["FHIR Version", status?.fhir_version || "—"],
@@ -446,23 +552,30 @@ export default function EHRPage() {
                 {label}
               </p>
 
-              <p className="mt-2 text-sm font-semibold capitalize text-slate-800 dark:text-slate-200">
-                {loading || error ? "—" : value}
-              </p>
+              {isLoading ? (
+                <SkeletonBlock className="mt-3 h-5 w-28 max-w-full" />
+              ) : (
+                <p className="mt-2 text-sm font-semibold capitalize text-slate-800 dark:text-slate-200">
+                  {error ? "—" : value}
+                </p>
+              )}
             </div>
           ))}
         </div>
       </motion.section>
 
-      {/* Patient Directory */}
+      {/* ---------- PATIENT DIRECTORY ---------- */}
 
       <motion.section
         variants={fadeUp}
+        aria-busy={isLoading}
         className={`${cardStyle} overflow-hidden`}
       >
         <div className="flex flex-col justify-between gap-4 border-b border-slate-100 p-5 dark:border-slate-800 sm:flex-row sm:items-center sm:p-6">
+
           <div className="flex items-center gap-3">
-            <div className="rounded-xl bg-teal-50 p-3 text-teal-600 dark:bg-teal-500/10 dark:text-teal-400">
+
+            <div className="rounded-xl bg-teal-50 p-3 text-teal-600 dark:bg-teal-950 dark:text-teal-400">
               <Users className="h-5 w-5" />
             </div>
 
@@ -478,28 +591,28 @@ export default function EHRPage() {
           </div>
 
           <div className="relative w-full sm:w-64">
+
             <Search className="absolute left-3 top-3 h-4 w-4 text-slate-400" />
 
             <input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search patients..."
-              className="w-full rounded-xl border border-slate-200 bg-slate-50 py-2.5 pl-10 pr-4 text-sm text-slate-900 outline-none transition focus:border-teal-500 focus:ring-2 focus:ring-teal-500/10 dark:border-slate-700 dark:bg-slate-950/50 dark:text-white"
+              aria-label="Search patients"
+              disabled={isLoading}
+              className="w-full rounded-xl border border-slate-200 bg-slate-50 py-2.5 pl-10 pr-4 text-sm text-slate-900 outline-none transition focus:border-teal-500 focus:ring-2 focus:ring-teal-500/10 disabled:opacity-60 dark:border-slate-700 dark:bg-slate-950/50 dark:text-white"
             />
           </div>
         </div>
 
-        {loading ? (
-          <div className="space-y-3 p-6">
-            {[1, 2, 3].map((item) => (
-              <div
-                key={item}
-                className="clinical-shimmer h-16 rounded-xl bg-slate-100 dark:bg-slate-800"
-              />
-            ))}
-          </div>
+        {isLoading ? (
+
+          <PatientDirectorySkeleton />
+
         ) : error ? (
+
           <div className="flex flex-col items-center px-6 py-14 text-center">
+
             <WifiOff className="h-9 w-9 text-slate-400" />
 
             <h3 className="mt-4 font-semibold text-slate-900 dark:text-white">
@@ -509,10 +622,22 @@ export default function EHRPage() {
             <p className="mt-2 text-sm text-slate-500">
               Refresh the page to try again.
             </p>
+
+            <button
+              onClick={() => loadData()}
+              disabled={!token}
+              className="mt-5 inline-flex items-center gap-2 rounded-xl bg-teal-600 px-4 py-2.5 text-sm font-medium text-white hover:bg-teal-700 disabled:opacity-50"
+            >
+              <RefreshCw className="h-4 w-4" />
+              Try Again
+            </button>
           </div>
+
         ) : filteredPatients.length === 0 ? (
+
           <div className="flex flex-col items-center px-6 py-14 text-center">
-            <div className="rounded-2xl bg-teal-50 p-5 dark:bg-teal-500/10">
+
+            <div className="rounded-2xl bg-teal-50 p-5 dark:bg-teal-950">
               <Users className="h-9 w-9 text-teal-600 dark:text-teal-400" />
             </div>
 
@@ -529,8 +654,10 @@ export default function EHRPage() {
             </p>
 
             <button
-              onClick={search ? () => setSearch("") : loadData}
-              disabled={refreshing}
+              onClick={() =>
+                search ? setSearch("") : loadData()
+              }
+              disabled={isLoading || !token}
               className="mt-5 inline-flex items-center gap-2 rounded-xl bg-teal-600 px-4 py-2.5 text-sm font-medium text-white transition hover:bg-teal-700 disabled:opacity-50"
             >
               <RefreshCw className="h-4 w-4" />
@@ -538,14 +665,17 @@ export default function EHRPage() {
               {search ? "Clear Search" : "Refresh Patients"}
             </button>
           </div>
+
         ) : (
+
           <div className="divide-y divide-slate-100 dark:divide-slate-800">
+
             {filteredPatients.map((patient) => (
               <div
                 key={patient.id}
                 className="flex flex-wrap items-center gap-4 p-5 transition hover:bg-slate-50 dark:hover:bg-slate-800/30"
               >
-                <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-teal-50 font-semibold text-teal-600 dark:bg-teal-500/10 dark:text-teal-400">
+                <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-teal-50 font-semibold text-teal-600 dark:bg-teal-950 dark:text-teal-400">
                   {patient.name.slice(0, 2).toUpperCase()}
                 </div>
 
@@ -564,27 +694,31 @@ export default function EHRPage() {
                 </div>
 
                 <Link
-  href={`/dashboard/ehr/patients/${encodeURIComponent(patient.id)}`}
-  className="group inline-flex items-center justify-center gap-2 rounded-xl border border-teal-200 bg-teal-50 px-4 py-2.5 text-sm font-medium text-teal-700 transition-all duration-300 hover:border-teal-600 hover:bg-teal-600 hover:text-white dark:border-teal-800 dark:bg-teal-500/10 dark:text-teal-400 dark:hover:bg-teal-600 dark:hover:text-white"
->
-  View Details
-  <ChevronRight className="h-4 w-4 transition-transform duration-300 group-hover:translate-x-1" />
-</Link>
+                  href={`/dashboard/ehr/patients/${encodeURIComponent(patient.id)}`}
+                  className="group inline-flex items-center justify-center gap-2 rounded-xl border border-teal-200 bg-teal-50 px-4 py-2.5 text-sm font-medium text-teal-700 transition-all duration-300 hover:border-teal-600 hover:bg-teal-600 hover:text-white dark:border-teal-800 dark:bg-teal-500/10 dark:text-teal-400 dark:hover:bg-teal-600 dark:hover:text-white"
+                >
+                  View Details
+
+                  <ChevronRight className="h-4 w-4 transition-transform duration-300 group-hover:translate-x-1" />
+                </Link>
               </div>
             ))}
           </div>
         )}
       </motion.section>
 
-      {/* Import History */}
+      {/* ---------- IMPORT HISTORY ---------- */}
 
       <motion.section
         variants={fadeUp}
+        aria-busy={isLoading}
         className={`${cardStyle} overflow-hidden`}
       >
         <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-100 p-5 dark:border-slate-800 sm:p-6">
+
           <div className="flex items-center gap-3">
-            <div className="rounded-xl bg-blue-50 p-3 text-blue-600 dark:bg-blue-500/10 dark:text-blue-400">
+
+            <div className="rounded-xl bg-blue-50 p-3 text-blue-600 dark:bg-blue-950 dark:text-blue-400">
               <History className="h-5 w-5" />
             </div>
 
@@ -604,25 +738,25 @@ export default function EHRPage() {
             className="inline-flex items-center gap-2 text-sm font-medium text-teal-600 hover:text-teal-700 dark:text-teal-400"
           >
             View Documents
+
             <ArrowUpRight className="h-4 w-4" />
           </Link>
         </div>
 
-        {loading ? (
-          <div className="space-y-3 p-6">
-            {[1, 2].map((item) => (
-              <div
-                key={item}
-                className="clinical-shimmer h-14 rounded-xl bg-slate-100 dark:bg-slate-800"
-              />
-            ))}
-          </div>
+        {isLoading ? (
+
+          <ImportHistorySkeleton />
+
         ) : error ? (
+
           <p className="p-8 text-center text-sm text-slate-500">
             Unable to refresh import history.
           </p>
+
         ) : documents.length === 0 ? (
+
           <div className="flex flex-col items-center px-6 py-12 text-center">
+
             <div className="rounded-2xl bg-slate-100 p-5 dark:bg-slate-800">
               <FolderOpen className="h-8 w-8 text-slate-400" />
             </div>
@@ -636,18 +770,22 @@ export default function EHRPage() {
               appear here after processing.
             </p>
           </div>
+
         ) : (
+
           <div className="divide-y divide-slate-100 dark:divide-slate-800">
+
             {documents.map((document) => (
               <div
                 key={document.id}
                 className="flex flex-wrap items-center gap-4 p-5"
               >
-                <div className="rounded-xl bg-blue-50 p-3 text-blue-600 dark:bg-blue-500/10 dark:text-blue-400">
+                <div className="rounded-xl bg-blue-50 p-3 text-blue-600 dark:bg-blue-950 dark:text-blue-400">
                   <FileText className="h-5 w-5" />
                 </div>
 
                 <div className="min-w-0 flex-1">
+
                   <p className="break-all text-sm font-medium text-slate-900 dark:text-white">
                     {document.filename}
                   </p>
@@ -678,7 +816,13 @@ export default function EHRPage() {
         )}
       </motion.section>
 
-      {/* Integration Notice */}
+      {/* ---------- ANIMATED LOADING FOOTER ---------- */}
+
+      {isLoading && (
+        <LoadingFooter />
+      )}
+
+      {/* ---------- INTEGRATION NOTICE ---------- */}
 
       <motion.div
         variants={fadeUp}
@@ -700,6 +844,184 @@ export default function EHRPage() {
           </p>
         </div>
       </motion.div>
+
+      {/* ---------- PAGE FOOTER ---------- */}
+
+      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 pt-5 text-xs text-slate-500 dark:border-slate-800 dark:text-slate-400">
+        <p>Clinical NLP — Healthcare Intelligence Platform</p>
+        <p>EHR Integration</p>
+      </div>
+
     </motion.div>
+  );
+}
+
+/* ---------- SHIMMER BLOCK ---------- */
+
+function SkeletonBlock({
+  className = "",
+}: {
+  className?: string;
+}) {
+  return (
+    <div
+      aria-hidden="true"
+      className={`clinical-shimmer rounded-lg bg-slate-200 dark:bg-slate-800 ${className}`}
+    />
+  );
+}
+
+/* ---------- LOADING MESSAGE ---------- */
+
+function LoadingMessage({
+  title,
+  description,
+}: {
+  title: string;
+  description: string;
+}) {
+  return (
+    <div
+      role="status"
+      className="flex items-center gap-3 rounded-xl border border-teal-100 bg-teal-50/70 p-4 dark:border-teal-900 dark:bg-teal-950/30"
+    >
+      <div className="shrink-0 rounded-xl bg-teal-100 p-2.5 dark:bg-teal-900">
+        <Loader2 className="h-5 w-5 text-teal-600 motion-safe:animate-spin dark:text-teal-400" />
+      </div>
+
+      <div>
+        <p className="text-sm font-semibold text-teal-700 dark:text-teal-400">
+          {title}
+        </p>
+
+        <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+          {description}
+        </p>
+      </div>
+    </div>
+  );
+}
+
+/* ---------- PATIENT DIRECTORY SKELETON ---------- */
+
+function PatientDirectorySkeleton() {
+  return (
+    <div className="space-y-5 p-5 sm:p-6">
+
+      <LoadingMessage
+        title="Fetching patient records..."
+        description="Please wait while your approved clinical records load."
+      />
+
+      <div
+        aria-hidden="true"
+        className="space-y-3"
+      >
+        {Array.from({ length: 4 }).map((_, index) => (
+          <div
+            key={index}
+            className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-slate-200 bg-slate-50/70 p-4 dark:border-slate-800 dark:bg-slate-950/50"
+          >
+
+            <div className="flex min-w-0 flex-1 items-center gap-3">
+
+              <SkeletonBlock className="h-12 w-12 shrink-0 rounded-xl" />
+
+              <div className="min-w-0 flex-1 space-y-3">
+                <SkeletonBlock className="h-4 w-40 max-w-full" />
+                <SkeletonBlock className="h-3 w-28 max-w-full" />
+              </div>
+            </div>
+
+            <SkeletonBlock className="hidden h-3.5 w-16 sm:block" />
+
+            <SkeletonBlock className="h-9 w-28 rounded-xl" />
+          </div>
+        ))}
+      </div>
+
+      <div
+        role="status"
+        className="flex items-center justify-center gap-2 pt-2 text-xs text-teal-600 dark:text-teal-400"
+      >
+        <Loader2 className="h-4 w-4 motion-safe:animate-spin" />
+        Loading patient directory...
+      </div>
+    </div>
+  );
+}
+
+/* ---------- IMPORT HISTORY SKELETON ---------- */
+
+function ImportHistorySkeleton() {
+  return (
+    <div className="space-y-5 p-5 sm:p-6">
+
+      <LoadingMessage
+        title="Loading import history..."
+        description="Retrieving previously imported clinical documents."
+      />
+
+      <div
+        aria-hidden="true"
+        className="space-y-3"
+      >
+        {Array.from({ length: 3 }).map((_, index) => (
+          <div
+            key={index}
+            className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-slate-200 bg-slate-50/70 p-4 dark:border-slate-800 dark:bg-slate-950/50"
+          >
+
+            <div className="flex min-w-0 flex-1 items-center gap-3">
+
+              <SkeletonBlock className="h-11 w-11 shrink-0 rounded-xl" />
+
+              <div className="min-w-0 flex-1 space-y-3">
+                <SkeletonBlock className="h-4 w-48 max-w-full" />
+                <SkeletonBlock className="h-3 w-24 max-w-full" />
+              </div>
+            </div>
+
+            <SkeletonBlock className="h-7 w-24 rounded-full" />
+          </div>
+        ))}
+      </div>
+
+      <div
+        role="status"
+        className="flex items-center justify-center gap-2 pt-2 text-xs text-teal-600 dark:text-teal-400"
+      >
+        <Loader2 className="h-4 w-4 motion-safe:animate-spin" />
+        Loading clinical documents...
+      </div>
+    </div>
+  );
+}
+
+/* ---------- ANIMATED LOADING FOOTER ---------- */
+
+function LoadingFooter() {
+  return (
+    <div
+      role="status"
+      className="flex items-center justify-center gap-2 py-3 text-xs font-medium text-teal-600 dark:text-teal-400"
+    >
+      <div
+        aria-hidden="true"
+        className="flex items-center gap-1.5"
+      >
+        {[0, 1, 2].map((index) => (
+          <span
+            key={index}
+            className="h-1.5 w-1.5 rounded-full bg-teal-500 motion-safe:animate-bounce"
+            style={{
+              animationDelay: `${index * 150}ms`,
+            }}
+          />
+        ))}
+      </div>
+
+      Loading clinical intelligence
+    </div>
   );
 }
