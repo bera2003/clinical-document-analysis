@@ -1,7 +1,14 @@
 
 "use client";
 
-import React, { useState, useEffect, useRef, useCallback } from "react";
+import {
+  useState,
+  useEffect,
+  useRef,
+  useCallback,
+  type ReactNode,
+} from "react";
+
 import { useAuth } from "@/context/AuthContext";
 import Link from "next/link";
 
@@ -22,10 +29,8 @@ import {
   BarChart3,
   Activity,
   Brain,
-  Users,
   CheckCircle2,
   Zap,
-  Cloud,
   Eye,
   ArrowUpRight,
   ShieldCheck,
@@ -34,139 +39,396 @@ import {
   Sparkles,
   Loader2,
   RefreshCw,
+  Database,
+  Stethoscope,
+  Pill,
+  HeartPulse,
+  FlaskConical,
+  Layers,
+  Copy,
+  Check,
+  Trash2,
+  ClipboardList,
   type LucideIcon,
 } from "lucide-react";
+
+/* ---------- CONFIGURATION ---------- */
+
+const API_URL = (
+  process.env.NEXT_PUBLIC_API_URL ||
+  "https://clinical-document-analysis.onrender.com"
+).replace(/\/+$/, "");
+
+const MAX_TEXT_LENGTH = 20000;
+
+const CARD_STYLE =
+  "rounded-2xl border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900";
+
+const SAMPLE_TEXT = `Patient Name: John Smith
+Age: 45 years
+Diagnosis: Type 2 diabetes mellitus
+Symptoms: Fatigue, headache and dizziness
+Medication: Metformin 500 mg
+Blood pressure: 120/80 mmHg
+Heart rate: 78 bpm
+HbA1c: 7.2%
+Blood glucose: 140 mg/dL
+Follow-up Date: 2027-01-15`;
 
 /* ---------- TYPES ---------- */
 
 interface ProcessingStats {
   documentsProcessed: number;
   entitiesExtracted: number;
-  accuracy: number;
-  activeIntegrations: number;
+  accuracy: number | null;
+  activeIntegrations: number | null;
+  ehrRecords: number;
+  uploadedReports: number;
+  entityCategories: number;
+  categoryBreakdown: Record<string, number>;
 }
 
 interface ProcessingLog {
   id: string;
   message: string;
   status: "success" | "error" | "processing";
-  timestamp: string;
+  timestamp: string | null;
+  source?: "ehr" | "upload";
+}
+
+interface Entity {
+  text: string;
+  label: string;
+}
+
+interface ExtractionResult {
+  entities: Entity[];
+  total_entities: number;
+  category_breakdown: Record<string, number>;
+}
+
+/* ---------- COLOR STYLES ---------- */
+
+const colorMap: Record<string, string> = {
+  blue: "bg-blue-50 text-blue-600 dark:bg-blue-950 dark:text-blue-400",
+  teal: "bg-teal-50 text-teal-600 dark:bg-teal-950 dark:text-teal-400",
+  purple: "bg-purple-50 text-purple-600 dark:bg-purple-950 dark:text-purple-400",
+  orange: "bg-amber-50 text-amber-600 dark:bg-amber-950 dark:text-amber-400",
+  rose: "bg-rose-50 text-rose-600 dark:bg-rose-950 dark:text-rose-400",
+  cyan: "bg-cyan-50 text-cyan-600 dark:bg-cyan-950 dark:text-cyan-400",
+  slate: "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400",
+};
+
+const entityColors: Record<string, string> = {
+  PATIENT_NAME: colorMap.blue,
+  PERSON: colorMap.blue,
+  DIAGNOSIS: colorMap.orange,
+  DISEASE: colorMap.orange,
+  MEDICATION: colorMap.teal,
+  MEDICATIONS: colorMap.teal,
+  SYMPTOM: colorMap.rose,
+  SYMPTOMS: colorMap.rose,
+  DOSAGE: colorMap.purple,
+  LAB_TEST: colorMap.purple,
+  MEASUREMENT: colorMap.cyan,
+  DATE: colorMap.orange,
+  NUMBER: colorMap.slate,
+  OBSERVATION: colorMap.cyan,
+  OBSERVATION_RESULT: colorMap.teal,
+  ENCOUNTER: colorMap.blue,
+  PROCEDURE: colorMap.purple,
+  SPECIMEN: colorMap.rose,
+  MEDICAL_DEVICE: colorMap.slate,
+};
+
+/* ---------- HELPER FUNCTIONS ---------- */
+
+function formatLabel(label: string) {
+  return label
+    .toLowerCase()
+    .replace(/_/g, " ")
+    .replace(/\b\w/g, (letter) => letter.toUpperCase());
+}
+
+function formatDate(timestamp: string | null) {
+  if (!timestamp) return "Date unavailable";
+
+  const normalized =
+    /(?:Z|[+-]\d{2}:?\d{2})$/i.test(timestamp)
+      ? timestamp
+      : timestamp + "Z";
+
+  const date = new Date(normalized);
+
+  if (Number.isNaN(date.getTime())) {
+    return "Date unavailable";
+  }
+
+  return date.toLocaleString("en-IN", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+    hour12: true,
+  });
+}
+
+async function getApiError(
+  response: Response,
+  fallback: string
+) {
+  if (response.status === 401) {
+    return "Your session has expired. Please sign in again.";
+  }
+
+  try {
+    const data = await response.json();
+
+    return typeof data.detail === "string"
+      ? data.detail
+      : fallback;
+  } catch {
+    return fallback;
+  }
 }
 
 /* ---------- MAIN COMPONENT ---------- */
 
 export default function HealthcareNLPDashboard() {
-  const { user, token } = useAuth();
+  const {
+    user,
+    token,
+    loading: authLoading,
+  } = useAuth();
 
-  const [stats, setStats] = useState<ProcessingStats | null>(null);
-  const [processingLogs, setProcessingLogs] = useState<ProcessingLog[]>([]);
+  const [stats, setStats] =
+    useState<ProcessingStats | null>(null);
 
-  const [statsLoading, setStatsLoading] = useState(true);
-  const [logsLoading, setLogsLoading] = useState(true);
+  const [processingLogs, setProcessingLogs] =
+    useState<ProcessingLog[]>([]);
 
-  const [statsError, setStatsError] = useState("");
-  const [logsError, setLogsError] = useState("");
+  const [statsLoading, setStatsLoading] =
+    useState(true);
 
-  const [uploadedFile, setUploadedFile] = useState<File | null>(null);
-  const [isProcessing, setIsProcessing] = useState(false);
-  const [uploadError, setUploadError] = useState("");
-  const [uploadSuccess, setUploadSuccess] = useState("");
-  const [quickText, setQuickText] = useState("");
+  const [logsLoading, setLogsLoading] =
+    useState(true);
 
-  const fileInputRef = useRef<HTMLInputElement>(null);
+  const [statsError, setStatsError] =
+    useState("");
+
+  const [logsError, setLogsError] =
+    useState("");
+
+  const [uploadedFile, setUploadedFile] =
+    useState<File | null>(null);
+
+  const [isProcessing, setIsProcessing] =
+    useState(false);
+
+  const [uploadError, setUploadError] =
+    useState("");
+
+  const [uploadSuccess, setUploadSuccess] =
+    useState("");
+
+  const [quickText, setQuickText] =
+    useState("");
+
+  const [isExtracting, setIsExtracting] =
+    useState(false);
+
+  const [extractionError, setExtractionError] =
+    useState("");
+
+  const [extractionResult, setExtractionResult] =
+    useState<ExtractionResult | null>(null);
+
+  const [selectedCategory, setSelectedCategory] =
+    useState("all");
+
+  const [copied, setCopied] =
+    useState(false);
+
+  const [copyError, setCopyError] =
+    useState("");
+
+  const fileInputRef =
+    useRef<HTMLInputElement>(null);
+
+  const uploadLock = useRef(false);
+  const extractionLock = useRef(false);
+
+  const statsController =
+    useRef<AbortController | null>(null);
+
+  const logsController =
+    useRef<AbortController | null>(null);
+
+  const copyTimer =
+    useRef<ReturnType<typeof setTimeout> | null>(null);
 
   /* ---------- FETCH STATISTICS ---------- */
 
-  const fetchDashboardStats = useCallback(async (signal?: AbortSignal) => {
+  const fetchDashboardStats = useCallback(async () => {
     if (!token) return;
+
+    statsController.current?.abort();
+
+    const controller = new AbortController();
+
+    statsController.current = controller;
 
     setStatsLoading(true);
     setStatsError("");
 
     try {
-      const res = await fetch(
-        `${process.env.NEXT_PUBLIC_API_URL}/api/dashboard/stats`,
+      const response = await fetch(
+        `${API_URL}/api/dashboard/stats`,
         {
           headers: {
             Authorization: `Bearer ${token}`,
           },
-          signal,
+          signal: controller.signal,
+          cache: "no-store",
         }
       );
 
-      if (!res.ok) {
-        throw new Error("Unable to fetch statistics");
+      if (!response.ok) {
+        throw new Error(
+          await getApiError(
+            response,
+            "Unable to load dashboard statistics."
+          )
+        );
       }
 
-      const data = await res.json();
+      const data = await response.json();
 
-      if (!signal?.aborted) {
-        setStats(data);
+      if (controller.signal.aborted) return;
+
+      if (
+        typeof data.documentsProcessed !== "number" ||
+        typeof data.entitiesExtracted !== "number" ||
+        typeof data.ehrRecords !== "number" ||
+        typeof data.uploadedReports !== "number" ||
+        !data.categoryBreakdown ||
+        typeof data.categoryBreakdown !== "object" ||
+        Array.isArray(data.categoryBreakdown)
+      ) {
+        throw new Error(
+          "The updated statistics API is not available yet. Please check the backend deployment."
+        );
       }
+
+      setStats(data);
     } catch (error) {
-      if (!signal?.aborted) {
-        console.error("Statistics error:", error);
-        setStatsError("Unable to load dashboard statistics.");
-      }
+      if (controller.signal.aborted) return;
+
+      setStats(null);
+
+      setStatsError(
+        error instanceof Error
+          ? error.message
+          : "Unable to load dashboard statistics."
+      );
     } finally {
-      if (!signal?.aborted) {
+      if (!controller.signal.aborted) {
         setStatsLoading(false);
       }
     }
   }, [token]);
 
-  /* ---------- FETCH PROCESSING LOGS ---------- */
+  /* ---------- FETCH PROCESSING HISTORY ---------- */
 
-  const fetchProcessingLogs = useCallback(async (signal?: AbortSignal) => {
+  const fetchProcessingLogs = useCallback(async () => {
     if (!token) return;
+
+    logsController.current?.abort();
+
+    const controller = new AbortController();
+
+    logsController.current = controller;
 
     setLogsLoading(true);
     setLogsError("");
 
     try {
-      const res = await fetch(
-        `${process.env.NEXT_PUBLIC_API_URL}/api/dashboard/logs`,
+      const response = await fetch(
+        `${API_URL}/api/dashboard/logs`,
         {
           headers: {
             Authorization: `Bearer ${token}`,
           },
-          signal,
+          signal: controller.signal,
+          cache: "no-store",
         }
       );
 
-      if (!res.ok) {
-        throw new Error("Unable to fetch processing logs");
+      if (!response.ok) {
+        throw new Error(
+          await getApiError(
+            response,
+            "Unable to load processing history."
+          )
+        );
       }
 
-      const data = await res.json();
+      const data = await response.json();
 
-      if (!signal?.aborted) {
-        setProcessingLogs(Array.isArray(data) ? data : []);
+      if (controller.signal.aborted) return;
+
+      if (!Array.isArray(data)) {
+        throw new Error(
+          "Unexpected processing history response."
+        );
       }
+
+      setProcessingLogs(data);
     } catch (error) {
-      if (!signal?.aborted) {
-        console.error("Processing logs error:", error);
-        setLogsError("Unable to load recent processing activity.");
-      }
+      if (controller.signal.aborted) return;
+
+      setProcessingLogs([]);
+
+      setLogsError(
+        error instanceof Error
+          ? error.message
+          : "Unable to load processing history."
+      );
     } finally {
-      if (!signal?.aborted) {
+      if (!controller.signal.aborted) {
         setLogsLoading(false);
       }
     }
   }, [token]);
 
-  /* ---------- INITIAL DATA LOADING ---------- */
+  /* ---------- INITIAL LOADING ---------- */
 
   useEffect(() => {
-    if (!user || !token) return;
+    if (authLoading || !user || !token) return;
 
-    const controller = new AbortController();
+    fetchDashboardStats();
+    fetchProcessingLogs();
 
-    fetchDashboardStats(controller.signal);
-    fetchProcessingLogs(controller.signal);
+    return () => {
+      statsController.current?.abort();
+      logsController.current?.abort();
+    };
+  }, [
+    user,
+    token,
+    authLoading,
+    fetchDashboardStats,
+    fetchProcessingLogs,
+  ]);
 
-    return () => controller.abort();
-  }, [user, token, fetchDashboardStats, fetchProcessingLogs]);
+  useEffect(() => {
+    return () => {
+      if (copyTimer.current) {
+        clearTimeout(copyTimer.current);
+      }
+    };
+  }, []);
 
   /* ---------- REFRESH DASHBOARD ---------- */
 
@@ -180,12 +442,14 @@ export default function HealthcareNLPDashboard() {
   /* ---------- UPLOAD HANDLER ---------- */
 
   const handleUploadDocuments = async () => {
-    if (isProcessing || !token) return;
+    if (uploadLock.current || !token) return;
 
     if (!uploadedFile) {
       fileInputRef.current?.click();
       return;
     }
+
+    uploadLock.current = true;
 
     setIsProcessing(true);
     setUploadError("");
@@ -193,10 +457,11 @@ export default function HealthcareNLPDashboard() {
 
     try {
       const formData = new FormData();
+
       formData.append("file", uploadedFile);
 
-      const res = await fetch(
-        `${process.env.NEXT_PUBLIC_API_URL}/upload`,
+      const response = await fetch(
+        `${API_URL}/upload`,
         {
           method: "POST",
           headers: {
@@ -206,11 +471,27 @@ export default function HealthcareNLPDashboard() {
         }
       );
 
-      if (!res.ok) {
-        throw new Error("Document processing failed");
+      if (!response.ok) {
+        throw new Error(
+          await getApiError(
+            response,
+            "Document processing failed."
+          )
+        );
       }
 
-      setUploadSuccess("Document request completed successfully.");
+      const data = await response.json();
+
+      const total = Array.isArray(data.entities)
+        ? data.entities.length
+        : data.total_entities;
+
+      setUploadSuccess(
+        typeof total === "number"
+          ? `Document processed successfully. ${total} entities extracted.`
+          : "Document processed successfully."
+      );
+
       setUploadedFile(null);
 
       if (fileInputRef.current) {
@@ -219,24 +500,244 @@ export default function HealthcareNLPDashboard() {
 
       await refreshDashboard();
     } catch (error) {
-      console.error("Upload error:", error);
       setUploadError(
-        "Unable to process your document. Please try again."
+        error instanceof Error
+          ? error.message
+          : "Unable to process your document."
       );
     } finally {
+      uploadLock.current = false;
       setIsProcessing(false);
     }
   };
+
+  /* ---------- QUICK EXTRACTION ---------- */
+
+  const handleQuickExtraction = async () => {
+    if (extractionLock.current || !token) return;
+
+    const text = quickText.trim();
+
+    setExtractionError("");
+    setExtractionResult(null);
+    setSelectedCategory("all");
+    setCopied(false);
+    setCopyError("");
+
+    if (!text) {
+      setExtractionError(
+        "Please enter clinical text before extracting entities."
+      );
+      return;
+    }
+
+    if (text.length > MAX_TEXT_LENGTH) {
+      setExtractionError(
+        "Clinical text must not exceed 20,000 characters."
+      );
+      return;
+    }
+
+    extractionLock.current = true;
+    setIsExtracting(true);
+
+    try {
+      const response = await fetch(
+        `${API_URL}/api/extract`,
+        {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${token}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({ text }),
+        }
+      );
+
+      if (!response.ok) {
+        throw new Error(
+          await getApiError(
+            response,
+            "Unable to extract clinical entities."
+          )
+        );
+      }
+
+      const data = await response.json();
+
+      if (!Array.isArray(data.entities)) {
+        throw new Error(
+          "Unexpected extraction response."
+        );
+      }
+
+      const entities: Entity[] =
+        data.entities.filter(
+          (entity: unknown): entity is Entity =>
+            typeof entity === "object" &&
+            entity !== null &&
+            "text" in entity &&
+            "label" in entity &&
+            typeof entity.text === "string" &&
+            typeof entity.label === "string"
+        );
+
+      const breakdown: Record<string, number> =
+        Object.create(null);
+
+      entities.forEach((entity) => {
+        const label = entity.label.toUpperCase();
+
+        breakdown[label] =
+          (breakdown[label] || 0) + 1;
+      });
+
+      setExtractionResult({
+        entities,
+        total_entities: entities.length,
+        category_breakdown: breakdown,
+      });
+    } catch (error) {
+      setExtractionError(
+        error instanceof Error
+          ? error.message
+          : "Clinical extraction failed."
+      );
+    } finally {
+      extractionLock.current = false;
+      setIsExtracting(false);
+    }
+  };
+
+  /* ---------- CLEAR EXTRACTION ---------- */
+
+  const clearExtraction = () => {
+    setQuickText("");
+    setExtractionResult(null);
+    setExtractionError("");
+    setSelectedCategory("all");
+    setCopied(false);
+    setCopyError("");
+  };
+
+  /* ---------- COPY RESULTS ---------- */
+
+  const copyResults = async () => {
+    if (!extractionResult) return;
+
+    setCopyError("");
+
+    try {
+      await navigator.clipboard.writeText(
+        JSON.stringify(
+          extractionResult.entities,
+          null,
+          2
+        )
+      );
+
+      setCopied(true);
+
+      if (copyTimer.current) {
+        clearTimeout(copyTimer.current);
+      }
+
+      copyTimer.current = setTimeout(
+        () => setCopied(false),
+        2000
+      );
+    } catch {
+      setCopyError(
+        "Unable to copy results. Clipboard access may be unavailable."
+      );
+    }
+  };
+
+  /* ---------- CLINICAL STATISTICS ---------- */
+
+  const getCategoryCount = (...labels: string[]) => {
+    return labels.reduce(
+      (total, label) =>
+        total +
+        (stats?.categoryBreakdown?.[label] || 0),
+      0
+    );
+  };
+
+  const clinicalHighlights = [
+    {
+      label: "Diagnoses",
+      count: getCategoryCount(
+        "DIAGNOSIS",
+        "DISEASE",
+        "DISEASES"
+      ),
+      icon: Stethoscope,
+      color: "orange",
+    },
+    {
+      label: "Medications",
+      count: getCategoryCount(
+        "MEDICATION",
+        "MEDICATIONS"
+      ),
+      icon: Pill,
+      color: "teal",
+    },
+    {
+      label: "Symptoms",
+      count: getCategoryCount(
+        "SYMPTOM",
+        "SYMPTOMS"
+      ),
+      icon: HeartPulse,
+      color: "rose",
+    },
+    {
+      label: "Lab Tests",
+      count: getCategoryCount("LAB_TEST"),
+      icon: FlaskConical,
+      color: "purple",
+    },
+    {
+      label: "Measurements",
+      count: getCategoryCount("MEASUREMENT"),
+      icon: Activity,
+      color: "cyan",
+    },
+    {
+      label: "Entity Categories",
+      count: stats?.entityCategories ?? 0,
+      icon: Layers,
+      color: "blue",
+    },
+  ];
+
+  const filteredEntities =
+    extractionResult?.entities.filter(
+      (entity) =>
+        selectedCategory === "all" ||
+        entity.label.toUpperCase() === selectedCategory
+    ) || [];
+
+  const dashboardLoading =
+    authLoading || statsLoading || logsLoading;
+
+  if (!authLoading && (!user || !token)) {
+    return null;
+  }
 
   /* ---------- DASHBOARD UI ---------- */
 
   return (
     <main className="min-h-screen bg-slate-50/80 p-4 transition-colors duration-300 dark:bg-slate-950 md:p-8">
+
       <div className="mx-auto max-w-[1600px] space-y-8">
 
         {/* PAGE HEADER */}
 
         <div className="flex flex-wrap items-center justify-between gap-4">
+
           <div>
             <p className="text-sm font-medium text-teal-600 dark:text-teal-400">
               Clinical NLP / Overview
@@ -247,170 +748,384 @@ export default function HealthcareNLPDashboard() {
             </h1>
 
             <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-              Manage your clinical documentation and insights.
+              Manage clinical documents, EHR records and extracted insights.
             </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-3">
+
             <Button
               variant="outline"
               onClick={refreshDashboard}
-              disabled={statsLoading || logsLoading || isProcessing || !token}
-              className="rounded-xl border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900"
+              disabled={
+                dashboardLoading ||
+                isProcessing ||
+                !token
+              }
+              className="rounded-xl"
             >
               <RefreshCw
                 className={`mr-2 h-4 w-4 ${
-                  statsLoading || logsLoading
+                  dashboardLoading
                     ? "motion-safe:animate-spin"
                     : ""
                 }`}
               />
+
               Refresh
             </Button>
 
             <div className="flex items-center gap-2 rounded-full border border-teal-200 bg-teal-50 px-4 py-2 text-xs font-medium text-teal-700 dark:border-teal-900 dark:bg-teal-950 dark:text-teal-400">
+
               <ShieldCheck className="h-4 w-4" />
+
               Clinical Workspace
+
             </div>
           </div>
         </div>
 
-        {/* WELCOME SECTION */}
+        {/* WELCOME BANNER */}
 
         <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-slate-950 via-teal-950 to-teal-700 p-7 text-white shadow-lg md:p-10">
+
           <div className="absolute -right-16 -top-24 h-72 w-72 rounded-full border border-white/10" />
+
           <div className="absolute -bottom-32 -right-8 h-80 w-80 rounded-full border border-white/10" />
 
+          <div className="absolute right-20 top-12 hidden h-36 w-36 rotate-12 items-center justify-center rounded-3xl border border-white/10 bg-white/5 backdrop-blur-md lg:flex">
+
+            <HeartPulse className="h-20 w-20 text-teal-200/60" />
+
+          </div>
+
           <div className="relative z-10">
-            <div className="mb-5 inline-flex items-center gap-2 rounded-full bg-white/10 px-3 py-1.5 text-xs font-medium">
+
+            <div className="mb-5 inline-flex items-center gap-2 rounded-full bg-white/10 px-4 py-2 text-xs font-medium">
+
               <Sparkles className="h-4 w-4 text-teal-300" />
+
               AI-Powered Clinical Intelligence
+
             </div>
 
             <h2 className="text-2xl font-bold tracking-tight md:text-4xl">
-              Welcome back, {user?.name?.split(" ")[0] || "User"}!
+
+              Welcome back,{" "}
+              {user?.name?.split(" ")[0] || "User"}!
+
             </h2>
 
             <p className="mt-3 max-w-xl text-sm leading-relaxed text-teal-100/80 md:text-base">
-              Transform unstructured clinical documents into meaningful
-              healthcare insights with intelligent natural language processing.
+
+              Transform unstructured clinical documents and
+              structured electronic health records into
+              meaningful clinical information.
+
             </p>
 
-            <Button
-              onClick={handleUploadDocuments}
-              disabled={isProcessing || !token}
-              className="mt-6 rounded-xl bg-white text-teal-900 hover:bg-teal-50"
-            >
-              {isProcessing ? (
-                <Loader2 className="mr-2 h-4 w-4 motion-safe:animate-spin" />
-              ) : (
-                <Upload className="mr-2 h-4 w-4" />
-              )}
+            <div className="mt-6 flex flex-wrap gap-3">
 
-              {isProcessing
-                ? "Processing..."
-                : uploadedFile
-                ? "Process File"
-                : "Upload Document"}
-            </Button>
+              <Button
+                onClick={handleUploadDocuments}
+                disabled={isProcessing || !token}
+                className="rounded-xl bg-white text-teal-900 hover:bg-teal-50"
+              >
+
+                {isProcessing ? (
+                  <Loader2 className="mr-2 h-4 w-4 motion-safe:animate-spin" />
+                ) : (
+                  <Upload className="mr-2 h-4 w-4" />
+                )}
+
+                {isProcessing
+                  ? "Processing..."
+                  : uploadedFile
+                    ? "Process File"
+                    : "Upload Document"}
+
+              </Button>
+
+              <Link
+                href="/dashboard/ehr"
+                className="inline-flex items-center gap-2 rounded-xl border border-white/20 bg-white/10 px-4 py-2 text-sm font-medium transition-colors hover:bg-white/20"
+              >
+
+                <Database className="h-4 w-4" />
+
+                Explore EHR Records
+
+                <ArrowUpRight className="h-4 w-4" />
+
+              </Link>
+
+            </div>
           </div>
         </section>
 
-        {/* STATISTICS */}
+        {/* SYSTEM OVERVIEW */}
 
-        <section className="space-y-4" aria-busy={statsLoading}>
+        <section
+          className="space-y-4"
+          aria-busy={statsLoading || authLoading}
+        >
+
           <div className="flex flex-wrap items-center justify-between gap-3">
+
             <div>
+
               <h2 className="text-xl font-semibold text-slate-900 dark:text-white">
                 System Overview
               </h2>
 
-              <p className="text-sm text-slate-500 dark:text-slate-400">
-                Monitor your clinical processing performance.
+              <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+                Statistics calculated from your stored clinical documents.
               </p>
+
             </div>
 
-            {statsLoading && (
+            {(statsLoading || authLoading) && (
               <LoadingStatus message="Fetching statistics..." />
             )}
+
           </div>
 
           {statsError && !statsLoading ? (
             <ErrorState
               message={statsError}
-              onRetry={() => fetchDashboardStats()}
+              onRetry={fetchDashboardStats}
             />
           ) : (
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+
               <Stat
                 icon={FileText}
                 label="Documents Processed"
                 value={stats?.documentsProcessed ?? "—"}
+                description="Total stored clinical documents"
                 color="blue"
-                loading={statsLoading}
+                loading={statsLoading || authLoading}
               />
 
               <Stat
                 icon={Brain}
                 label="Entities Extracted"
                 value={stats?.entitiesExtracted ?? "—"}
+                description="Extracted and stored entities"
                 color="teal"
-                loading={statsLoading}
+                loading={statsLoading || authLoading}
               />
 
               <Stat
-                icon={CheckCircle2}
-                label="Extraction Accuracy"
-                value={stats?.accuracy ?? "—"}
-                suffix={stats?.accuracy != null ? "%" : ""}
+                icon={Database}
+                label="Imported EHR Records"
+                value={stats?.ehrRecords ?? "—"}
+                description="Imported synthetic FHIR records"
                 color="purple"
-                loading={statsLoading}
+                loading={statsLoading || authLoading}
               />
 
               <Stat
-                icon={Users}
-                label="Active Integrations"
-                value={stats?.activeIntegrations ?? "—"}
+                icon={Upload}
+                label="Uploaded Reports"
+                value={stats?.uploadedReports ?? "—"}
+                description="Manually uploaded documents"
                 color="orange"
-                loading={statsLoading}
+                loading={statsLoading || authLoading}
               />
+
             </div>
           )}
+        </section>
+
+        {/* CLINICAL HIGHLIGHTS */}
+
+        <section className="space-y-4">
+
+          <div>
+
+            <h2 className="text-xl font-semibold text-slate-900 dark:text-white">
+              Clinical Highlights
+            </h2>
+
+            <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+              Overview of extracted clinical information.
+            </p>
+
+          </div>
+
+          <div className="grid grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-6">
+
+            {clinicalHighlights.map((item) => (
+              <ClinicalCard
+                key={item.label}
+                icon={item.icon}
+                label={item.label}
+                count={statsError ? "—" : item.count}
+                color={item.color}
+                loading={statsLoading || authLoading}
+              />
+            ))}
+
+          </div>
+
         </section>
 
         {/* QUICK ACTIONS */}
 
         <section className="space-y-4">
+
           <div>
+
             <h2 className="text-xl font-semibold text-slate-900 dark:text-white">
               Quick Actions
             </h2>
 
-            <p className="text-sm text-slate-500 dark:text-slate-400">
+            <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
               Access your clinical intelligence tools.
             </p>
+
           </div>
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-            <UploadCard
-              uploadedFile={uploadedFile}
-              isProcessing={isProcessing}
-              uploadError={uploadError}
-              uploadSuccess={uploadSuccess}
-              fileInputRef={fileInputRef}
-              onFileChange={(e) => {
-                setUploadedFile(e.target.files?.[0] || null);
-                setUploadError("");
-                setUploadSuccess("");
-              }}
-              onUploadClick={handleUploadDocuments}
-              disabled={!token}
-            />
+
+            {/* UPLOAD CARD */}
+
+            <Card className={`${CARD_STYLE} flex h-full flex-col transition-all duration-300 hover:-translate-y-1 hover:shadow-lg`}>
+
+              <CardHeader>
+
+                <div className={`mb-3 w-fit rounded-xl p-3 ${colorMap.blue}`}>
+                  <Upload className="h-6 w-6" />
+                </div>
+
+                <CardTitle className="text-base">
+                  Upload Documents
+                </CardTitle>
+
+                <CardDescription>
+                  Process clinical documents using the NLP engine.
+                </CardDescription>
+
+              </CardHeader>
+
+              <CardContent className="mt-auto space-y-3">
+
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  className="hidden"
+                  disabled={isProcessing}
+                  onChange={(event) => {
+                    setUploadedFile(
+                      event.target.files?.[0] || null
+                    );
+
+                    setUploadError("");
+                    setUploadSuccess("");
+                  }}
+                />
+
+                <Button
+                  onClick={handleUploadDocuments}
+                  disabled={isProcessing || !token}
+                  className="w-full rounded-xl bg-teal-600 text-white hover:bg-teal-700"
+                >
+
+                  {isProcessing ? (
+                    <Loader2 className="mr-2 h-4 w-4 motion-safe:animate-spin" />
+                  ) : (
+                    <Upload className="mr-2 h-4 w-4" />
+                  )}
+
+                  {isProcessing
+                    ? "Processing..."
+                    : uploadedFile
+                      ? "Process File"
+                      : "Upload File"}
+
+                </Button>
+
+                {uploadedFile && (
+                  <div className="flex items-center gap-2 rounded-lg bg-slate-50 p-3 dark:bg-slate-800">
+
+                    <FileText className="h-4 w-4 shrink-0 text-teal-500" />
+
+                    <p
+                      title={uploadedFile.name}
+                      className="min-w-0 flex-1 truncate text-xs text-slate-600 dark:text-slate-300"
+                    >
+                      {uploadedFile.name}
+                    </p>
+
+                    <button
+                      type="button"
+                      aria-label="Remove selected file"
+                      disabled={isProcessing}
+                      onClick={() => {
+                        setUploadedFile(null);
+
+                        if (fileInputRef.current) {
+                          fileInputRef.current.value = "";
+                        }
+                      }}
+                    >
+                      <Trash2 className="h-4 w-4 text-slate-400 hover:text-red-500" />
+                    </button>
+
+                  </div>
+                )}
+
+                {isProcessing && (
+                  <div role="status" className="space-y-3 rounded-xl border border-teal-100 bg-teal-50 p-3 dark:border-teal-900 dark:bg-teal-950/50">
+
+                    <LoadingStatus message="Analyzing document..." />
+
+                    <SkeletonBlock className="h-2 w-full rounded-full" />
+
+                    <p className="text-xs text-slate-500 dark:text-slate-400">
+                      Extracting clinical information. Please wait.
+                    </p>
+
+                  </div>
+                )}
+
+                {uploadSuccess && (
+                  <div role="status" className="space-y-2 rounded-xl bg-emerald-50 p-3 text-xs text-emerald-700 dark:bg-emerald-950 dark:text-emerald-400">
+
+                    <div className="flex items-start gap-2">
+
+                      <CheckCircle2 className="h-4 w-4 shrink-0" />
+
+                      {uploadSuccess}
+
+                    </div>
+
+                    <Link
+                      href="/dashboard/documents"
+                      className="flex items-center gap-1 font-medium hover:underline"
+                    >
+
+                      View Documents
+
+                      <ArrowUpRight className="h-3 w-3" />
+
+                    </Link>
+
+                  </div>
+                )}
+
+                {uploadError && (
+                  <InlineError message={uploadError} />
+                )}
+
+              </CardContent>
+            </Card>
 
             <ActionCard
               icon={Brain}
               title="Entity Extraction"
-              description="Identify meaningful clinical entities."
+              description="Explore extracted clinical entities and categories."
               color="teal"
               route="/dashboard/entities"
             />
@@ -418,62 +1133,64 @@ export default function HealthcareNLPDashboard() {
             <ActionCard
               icon={BarChart3}
               title="Analytics"
-              description="Explore clinical data and insights."
+              description="Explore document and clinical data insights."
               color="purple"
               route="/dashboard/analytics"
             />
 
             <ActionCard
-              icon={Cloud}
+              icon={Database}
               title="EHR Integration"
-              description="Access electronic health record integrations."
+              description="Explore and import synthetic FHIR patient records."
               color="orange"
               route="/dashboard/ehr"
             />
+
           </div>
         </section>
 
-        {/* ACTIVITY AND EXTRACTION */}
+        {/* ACTIVITY AND QUICK EXTRACTION */}
 
-        <div className="grid grid-cols-1 gap-6 xl:grid-cols-5">
+        <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-5">
 
-          {/* PROCESSING MONITOR */}
+          {/* PROCESSING HISTORY */}
 
-          <Card className="rounded-2xl border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900 xl:col-span-3">
+          <Card className={`${CARD_STYLE} xl:col-span-3`}>
+
             <CardHeader>
+
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="flex items-center gap-3">
-                  <div className="rounded-xl bg-teal-50 p-3 dark:bg-teal-950">
-                    <Activity className="h-5 w-5 text-teal-600 dark:text-teal-400" />
-                  </div>
 
-                  <div>
-                    <CardTitle className="text-lg">
-                      Processing Monitor
-                    </CardTitle>
-
-                    <CardDescription className="mt-1">
-                      Recent document processing activity
-                    </CardDescription>
-                  </div>
-                </div>
+                <SectionHeading
+                  icon={Activity}
+                  title="Processing Monitor"
+                  description="Recent stored document history"
+                />
 
                 {logsLoading && (
                   <Loader2 className="h-5 w-5 text-teal-500 motion-safe:animate-spin" />
                 )}
+
               </div>
+
             </CardHeader>
 
-            <CardContent className="space-y-3" aria-busy={logsLoading}>
-              {logsLoading ? (
+            <CardContent
+              className="space-y-3"
+              aria-busy={logsLoading || authLoading}
+            >
+
+              {logsLoading || authLoading ? (
                 <ActivitySkeleton />
               ) : logsError ? (
                 <ErrorState
                   message={logsError}
-                  onRetry={() => fetchProcessingLogs()}
+                  onRetry={fetchProcessingLogs}
                 />
               ) : processingLogs.length === 0 ? (
-                <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-slate-200 py-12 dark:border-slate-700">
+
+                <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-slate-200 py-12 text-center dark:border-slate-700">
+
                   <Clock className="mb-3 h-8 w-8 text-slate-400" />
 
                   <p className="text-sm font-medium text-slate-600 dark:text-slate-300">
@@ -481,151 +1198,608 @@ export default function HealthcareNLPDashboard() {
                   </p>
 
                   <p className="mt-1 text-xs text-slate-400">
-                    Upload a document to get started.
+                    Upload a document or import an EHR record.
                   </p>
+
                 </div>
+
               ) : (
+
                 processingLogs.slice(0, 5).map((log) => (
+
                   <div
                     key={log.id}
-                    className="flex items-center justify-between gap-3 rounded-xl border border-slate-100 bg-slate-50/70 p-4 transition-colors hover:border-teal-200 dark:border-slate-800 dark:bg-slate-950/50 dark:hover:border-teal-800"
+                    className="rounded-xl border border-slate-100 bg-slate-50/70 p-4 transition-colors hover:border-teal-200 dark:border-slate-800 dark:bg-slate-950/50 dark:hover:border-teal-800"
                   >
-                    <div className="flex min-w-0 items-center gap-3">
-                      <div
-                        className={`shrink-0 rounded-xl p-2.5 ${
-                          log.status === "success"
-                            ? "bg-emerald-100 text-emerald-600 dark:bg-emerald-950 dark:text-emerald-400"
-                            : log.status === "error"
-                            ? "bg-red-100 text-red-600 dark:bg-red-950 dark:text-red-400"
-                            : "bg-amber-100 text-amber-600 dark:bg-amber-950 dark:text-amber-400"
-                        }`}
-                      >
-                        {log.status === "success" ? (
-                          <CheckCircle2 className="h-4 w-4" />
-                        ) : log.status === "error" ? (
-                          <AlertCircle className="h-4 w-4" />
+
+                    <div className="flex items-start gap-3">
+
+                      <div className={`shrink-0 rounded-xl p-3 ${
+                        log.status === "error"
+                          ? "bg-red-50 text-red-500 dark:bg-red-950"
+                          : log.status === "processing"
+                            ? colorMap.orange
+                            : log.source === "ehr"
+                              ? colorMap.teal
+                              : colorMap.blue
+                      }`}>
+
+                        {log.status === "error" ? (
+                          <AlertCircle className="h-5 w-5" />
+                        ) : log.status === "processing" ? (
+                          <Activity className="h-5 w-5" />
+                        ) : log.source === "ehr" ? (
+                          <Database className="h-5 w-5" />
                         ) : (
-                          <Activity className="h-4 w-4 motion-safe:animate-pulse" />
+                          <FileText className="h-5 w-5" />
                         )}
+
                       </div>
 
-                      <div className="min-w-0">
+                      <div className="min-w-0 flex-1">
+
                         <p className="break-words text-sm font-medium text-slate-800 dark:text-slate-200">
                           {log.message}
                         </p>
 
-                        <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                          {new Date(
-                            /(?:Z|[+-]\d{2}:?\d{2})$/i.test(log.timestamp)
-                              ? log.timestamp
-                              : log.timestamp + "Z"
-                          ).toLocaleString("en-IN", {
-                            hour: "numeric",
-                            minute: "numeric",
-                            hour12: true,
-                            day: "2-digit",
-                            month: "short",
-                            year: "numeric",
-                          })}
+                        <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
+
+                          Created: {formatDate(log.timestamp)}
+
                         </p>
+
+                        <div className="mt-3 flex flex-wrap gap-2">
+
+                          <span className={`rounded-full px-2.5 py-1 text-xs font-medium ${
+                            log.source === "ehr"
+                              ? colorMap.teal
+                              : colorMap.blue
+                          }`}>
+
+                            {log.source === "ehr"
+                              ? "EHR Record"
+                              : log.source === "upload"
+                                ? "Uploaded Report"
+                                : "Clinical Document"}
+
+                          </span>
+
+                          <span className={`rounded-full px-2.5 py-1 text-xs font-medium ${
+                            log.status === "success"
+                              ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-400"
+                              : log.status === "error"
+                                ? "bg-red-50 text-red-700 dark:bg-red-950 dark:text-red-400"
+                                : colorMap.orange
+                          }`}>
+
+                            {log.status === "success"
+                              ? "Stored"
+                              : formatLabel(log.status)}
+
+                          </span>
+
+                        </div>
+
                       </div>
+
                     </div>
 
-                    <span
-                      className={`shrink-0 rounded-full px-3 py-1 text-xs font-medium capitalize ${
-                        log.status === "success"
-                          ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-400"
-                          : log.status === "error"
-                          ? "bg-red-100 text-red-700 dark:bg-red-950 dark:text-red-400"
-                          : "bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-400"
-                      }`}
-                    >
-                      {log.status}
-                    </span>
                   </div>
+
                 ))
+
               )}
+
+              <Link
+                href="/dashboard/documents"
+                className="flex items-center justify-between rounded-xl bg-teal-50 p-4 text-sm font-medium text-teal-700 transition-colors hover:bg-teal-100 dark:bg-teal-950 dark:text-teal-400 dark:hover:bg-teal-900"
+              >
+
+                View All Documents
+
+                <ArrowUpRight className="h-4 w-4" />
+
+              </Link>
+
+              <p className="text-xs leading-relaxed text-slate-500 dark:text-slate-400">
+
+                Timestamps represent document creation dates,
+                not subsequent reanalysis events.
+
+              </p>
+
             </CardContent>
           </Card>
 
           {/* QUICK EXTRACTION */}
 
-          <Card className="rounded-2xl border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900 xl:col-span-2">
+          <Card className={`${CARD_STYLE} xl:col-span-2`}>
+
             <CardHeader>
-              <div className="flex items-center gap-3">
-                <div className="rounded-xl bg-purple-50 p-3 dark:bg-purple-950">
-                  <Zap className="h-5 w-5 text-purple-600 dark:text-purple-400" />
-                </div>
 
-                <div>
-                  <CardTitle className="text-lg">
-                    Quick Extraction
-                  </CardTitle>
+              <SectionHeading
+                icon={Zap}
+                title="Quick Extraction"
+                description="Analyze clinical text instantly"
+                color="purple"
+              />
 
-                  <CardDescription className="mt-1">
-                    Clinical text analysis
-                  </CardDescription>
-                </div>
-              </div>
             </CardHeader>
 
             <CardContent className="space-y-4">
-              <Textarea
-                placeholder="Enter clinical text here..."
-                value={quickText}
-                onChange={(e) => setQuickText(e.target.value)}
-                className="min-h-[180px] resize-y rounded-xl border-slate-200 bg-slate-50 focus-visible:ring-teal-500 dark:border-slate-700 dark:bg-slate-950"
-              />
 
-              <div className="flex justify-end text-xs text-slate-400">
-                {quickText.length} characters
+              <div className="flex flex-wrap items-center justify-between gap-2">
+
+                <label
+                  htmlFor="clinical-text"
+                  className="text-sm font-medium text-slate-700 dark:text-slate-300"
+                >
+                  Clinical Text
+                </label>
+
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={isExtracting}
+                  onClick={() => {
+                    setQuickText(SAMPLE_TEXT);
+                    setExtractionResult(null);
+                    setExtractionError("");
+                    setSelectedCategory("all");
+                    setCopied(false);
+                    setCopyError("");
+                  }}
+                  className="rounded-lg text-xs"
+                >
+
+                  <ClipboardList className="mr-2 h-3.5 w-3.5" />
+
+                  Try Sample
+
+                </Button>
+
               </div>
 
-              <Button className="w-full rounded-xl bg-teal-600 text-white hover:bg-teal-700">
-                <Eye className="mr-2 h-4 w-4" />
-                Extract Entities
-              </Button>
+              <Textarea
+                id="clinical-text"
+                placeholder="Enter clinical text, patient symptoms, diagnoses or medications..."
+                value={quickText}
+                maxLength={MAX_TEXT_LENGTH}
+                disabled={isExtracting}
+                onChange={(event) => {
+                  setQuickText(event.target.value);
+                  setExtractionError("");
+                  setExtractionResult(null);
+                  setSelectedCategory("all");
+                  setCopied(false);
+                  setCopyError("");
+                }}
+                className="min-h-[220px] resize-y rounded-xl border-slate-200 bg-slate-50 focus-visible:ring-teal-500 dark:border-slate-700 dark:bg-slate-950"
+              />
+
+              <div className="flex items-center justify-between gap-3 text-xs text-slate-500 dark:text-slate-400">
+
+                <span>
+                  Text analysis
+                </span>
+
+                <span>
+                  {quickText.length.toLocaleString()} /{" "}
+                  {MAX_TEXT_LENGTH.toLocaleString()}
+                </span>
+
+              </div>
+
+              <div className="flex gap-2">
+
+                <Button
+                  onClick={handleQuickExtraction}
+                  disabled={
+                    isExtracting ||
+                    !quickText.trim() ||
+                    !token
+                  }
+                  className="flex-1 rounded-xl bg-teal-600 text-white hover:bg-teal-700"
+                >
+
+                  {isExtracting ? (
+                    <Loader2 className="mr-2 h-4 w-4 motion-safe:animate-spin" />
+                  ) : (
+                    <Eye className="mr-2 h-4 w-4" />
+                  )}
+
+                  {isExtracting
+                    ? "Extracting..."
+                    : "Extract Entities"}
+
+                </Button>
+
+                <Button
+                  variant="outline"
+                  disabled={isExtracting}
+                  onClick={clearExtraction}
+                  aria-label="Clear clinical text and results"
+                  className="rounded-xl"
+                >
+
+                  <Trash2 className="h-4 w-4" />
+
+                </Button>
+
+              </div>
+
+              {extractionError && (
+                <InlineError message={extractionError} />
+              )}
+
+              {isExtracting && (
+
+                <div
+                  role="status"
+                  aria-busy="true"
+                  className="space-y-4 rounded-xl border border-teal-100 bg-teal-50/50 p-4 dark:border-teal-900 dark:bg-teal-950/30"
+                >
+
+                  <div className="flex items-center gap-3">
+
+                    <Loader2 className="h-5 w-5 text-teal-500 motion-safe:animate-spin" />
+
+                    <div>
+
+                      <p className="text-sm font-semibold text-teal-700 dark:text-teal-400">
+                        Analyzing clinical text...
+                      </p>
+
+                      <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                        Identifying clinical entities.
+                      </p>
+
+                    </div>
+
+                  </div>
+
+                  {[0, 1, 2].map((item) => (
+                    <SkeletonBlock
+                      key={item}
+                      className="h-12 w-full"
+                    />
+                  ))}
+
+                </div>
+
+              )}
+
+              {/* EXTRACTION RESULTS */}
+
+              {extractionResult && (
+
+                <div className="space-y-4">
+
+                  <div role="status" className="rounded-xl border border-emerald-100 bg-emerald-50 p-4 dark:border-emerald-900 dark:bg-emerald-950/40">
+
+                    <div className="flex items-center gap-2">
+
+                      <CheckCircle2 className="h-5 w-5 text-emerald-500" />
+
+                      <p className="text-sm font-semibold text-emerald-700 dark:text-emerald-400">
+                        Extraction Completed
+                      </p>
+
+                    </div>
+
+                    <div className="mt-4 grid grid-cols-2 gap-4">
+
+                      <div>
+
+                        <p className="text-3xl font-bold text-slate-900 dark:text-white">
+
+                          {extractionResult.total_entities}
+
+                        </p>
+
+                        <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                          Extracted Entities
+                        </p>
+
+                      </div>
+
+                      <div>
+
+                        <p className="text-3xl font-bold text-slate-900 dark:text-white">
+
+                          {
+                            Object.keys(
+                              extractionResult.category_breakdown
+                            ).length
+                          }
+
+                        </p>
+
+                        <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                          Categories
+                        </p>
+
+                      </div>
+
+                    </div>
+
+                  </div>
+
+                  {extractionResult.total_entities > 0 ? (
+
+                    <>
+
+                      {/* RESULT FILTERS */}
+
+                      <div className="flex flex-wrap gap-2">
+
+                        <button
+                          type="button"
+                          aria-pressed={selectedCategory === "all"}
+                          onClick={() => setSelectedCategory("all")}
+                          className={`rounded-full border px-3 py-1.5 text-xs font-medium ${
+                            selectedCategory === "all"
+                              ? "border-teal-600 bg-teal-600 text-white"
+                              : "border-slate-200 text-slate-600 dark:border-slate-700 dark:text-slate-300"
+                          }`}
+                        >
+
+                          All ({extractionResult.total_entities})
+
+                        </button>
+
+                        {Object.entries(
+                          extractionResult.category_breakdown
+                        ).map(([label, count]) => (
+
+                          <button
+                            key={label}
+                            type="button"
+                            aria-pressed={selectedCategory === label}
+                            onClick={() => setSelectedCategory(label)}
+                            className={`rounded-full border px-3 py-1.5 text-xs font-medium transition-colors ${
+                              selectedCategory === label
+                                ? "border-teal-600 bg-teal-600 text-white"
+                                : "border-slate-200 text-slate-600 hover:border-teal-400 dark:border-slate-700 dark:text-slate-300"
+                            }`}
+                          >
+
+                            {formatLabel(label)} ({count})
+
+                          </button>
+
+                        ))}
+
+                      </div>
+
+                      <div className="flex items-center justify-between gap-3">
+
+                        <h3 className="text-sm font-semibold text-slate-900 dark:text-white">
+                          Extracted Results
+                        </h3>
+
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={copyResults}
+                          className="rounded-lg text-xs"
+                        >
+
+                          {copied ? (
+                            <Check className="mr-2 h-3.5 w-3.5 text-emerald-500" />
+                          ) : (
+                            <Copy className="mr-2 h-3.5 w-3.5" />
+                          )}
+
+                          {copied ? "Copied" : "Copy All"}
+
+                        </Button>
+
+                      </div>
+
+                      {copyError && (
+                        <InlineError message={copyError} />
+                      )}
+
+                      {/* ENTITY LIST */}
+
+                      <div className="max-h-[420px] space-y-2 overflow-y-auto pr-1">
+
+                        {filteredEntities.map((entity, index) => (
+
+                          <div
+                            key={`${entity.label}-${index}`}
+                            className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-100 bg-slate-50 p-3 dark:border-slate-800 dark:bg-slate-950/50"
+                          >
+
+                            <p className="min-w-0 flex-1 break-words text-sm font-medium text-slate-800 dark:text-slate-200">
+
+                              {entity.text}
+
+                            </p>
+
+                            <span className={`rounded-full px-2.5 py-1 text-[10px] font-semibold ${
+                              entityColors[
+                                entity.label.toUpperCase()
+                              ] || colorMap.slate
+                            }`}>
+
+                              {formatLabel(entity.label)}
+
+                            </span>
+
+                          </div>
+
+                        ))}
+
+                      </div>
+
+                      <p className="text-xs text-slate-500 dark:text-slate-400">
+
+                        Showing {filteredEntities.length} of{" "}
+                        {extractionResult.total_entities} entities
+
+                      </p>
+
+                    </>
+
+                  ) : (
+
+                    <div className="rounded-xl border border-dashed border-slate-200 p-6 text-center dark:border-slate-700">
+
+                      <Brain className="mx-auto mb-3 h-8 w-8 text-slate-400" />
+
+                      <p className="text-sm font-medium text-slate-700 dark:text-slate-300">
+                        No clinical entities identified
+                      </p>
+
+                      <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
+                        Try entering more detailed clinical text.
+                      </p>
+
+                    </div>
+
+                  )}
+
+                </div>
+
+              )}
+
+              <div className="flex items-start gap-2 rounded-xl bg-slate-50 p-3 dark:bg-slate-950">
+
+                <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-teal-500" />
+
+                <p className="text-xs leading-relaxed text-slate-500 dark:text-slate-400">
+
+                  Quick Extraction results are not saved as documents
+                  in the database. Use document upload to retain results.
+
+                </p>
+
+              </div>
+
             </CardContent>
           </Card>
+
         </div>
+
+        {/* CLINICAL METHODOLOGY */}
+
+        <section className="flex items-start gap-4 rounded-2xl border border-teal-100 bg-teal-50/60 p-5 dark:border-teal-900 dark:bg-teal-950/30">
+
+          <div className="shrink-0 rounded-xl bg-teal-100 p-3 dark:bg-teal-900">
+
+            <ShieldCheck className="h-6 w-6 text-teal-600 dark:text-teal-400" />
+
+          </div>
+
+          <div>
+
+            <h3 className="text-sm font-semibold text-teal-800 dark:text-teal-300">
+              Clinical Intelligence & Data Methodology
+            </h3>
+
+            <p className="mt-2 text-xs leading-relaxed text-slate-600 dark:text-slate-400">
+
+              Uploaded documents are analyzed using clinical NLP.
+              EHR records use structured extraction from synthetic
+              FHIR data. Statistics represent stored entity counts,
+              not unique patients or verified clinical outcomes.
+              Extraction accuracy requires independent evaluation.
+              This platform is intended for academic demonstration,
+              not clinical decision-making.
+
+            </p>
+
+          </div>
+
+        </section>
 
         {/* FOOTER */}
 
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 pt-5 text-xs text-slate-500 dark:border-slate-800 dark:text-slate-400">
-          <p>Clinical NLP — Healthcare Intelligence Platform</p>
-          <p>Powered by Natural Language Processing</p>
+
+          <p>
+            Clinical NLP — Healthcare Intelligence Platform
+          </p>
+
+          <p>
+            Powered by NLP & FHIR Interoperability
+          </p>
+
         </div>
+
       </div>
     </main>
   );
 }
 
-/* ---------- COLOR STYLES ---------- */
+/* ---------- SECTION HEADING ---------- */
 
-const colorMap: Record<string, string> = {
-  blue: "bg-blue-50 text-blue-600 dark:bg-blue-950 dark:text-blue-400",
-  teal: "bg-teal-50 text-teal-600 dark:bg-teal-950 dark:text-teal-400",
-  purple: "bg-purple-50 text-purple-600 dark:bg-purple-950 dark:text-purple-400",
-  orange: "bg-orange-50 text-orange-600 dark:bg-orange-950 dark:text-orange-400",
-};
-
-/* ---------- LOADING STATUS ---------- */
-
-function LoadingStatus({ message }: { message: string }) {
+function SectionHeading({
+  icon: Icon,
+  title,
+  description,
+  color = "teal",
+}: {
+  icon: LucideIcon;
+  title: string;
+  description: string;
+  color?: string;
+}) {
   return (
-    <div
-      role="status"
-      className="inline-flex items-center gap-2 rounded-full border border-teal-100 bg-teal-50 px-3 py-1.5 text-xs font-medium text-teal-700 dark:border-teal-900 dark:bg-teal-950 dark:text-teal-400"
-    >
-      <Loader2 className="h-3.5 w-3.5 motion-safe:animate-spin" />
-      {message}
+    <div className="flex items-center gap-3">
+
+      <div className={`shrink-0 rounded-xl p-3 ${colorMap[color]}`}>
+
+        <Icon className="h-5 w-5" />
+
+      </div>
+
+      <div>
+
+        <CardTitle className="text-lg">
+          {title}
+        </CardTitle>
+
+        <CardDescription className="mt-1">
+          {description}
+        </CardDescription>
+
+      </div>
+
     </div>
   );
 }
 
-/* ---------- SKELETON COMPONENT ---------- */
+/* ---------- LOADING STATUS ---------- */
 
-function SkeletonBlock({ className = "" }: { className?: string }) {
+function LoadingStatus({
+  message,
+}: {
+  message: string;
+}) {
+  return (
+    <div
+      role="status"
+      className="inline-flex items-center gap-2 rounded-full bg-teal-50 px-3 py-1.5 text-xs font-medium text-teal-700 dark:bg-teal-950 dark:text-teal-400"
+    >
+
+      <Loader2 className="h-3.5 w-3.5 motion-safe:animate-spin" />
+
+      {message}
+
+    </div>
+  );
+}
+
+/* ---------- SHIMMER BLOCK ---------- */
+
+function SkeletonBlock({
+  className = "",
+}: {
+  className?: string;
+}) {
   return (
     <div
       aria-hidden="true"
@@ -639,27 +1813,66 @@ function SkeletonBlock({ className = "" }: { className?: string }) {
 function ActivitySkeleton() {
   return (
     <div role="status" className="space-y-3">
+
       {[0, 1, 2, 3].map((index) => (
+
         <div
           key={index}
           aria-hidden="true"
-          className="flex items-center gap-3 rounded-xl border border-slate-100 bg-slate-50/70 p-4 dark:border-slate-800 dark:bg-slate-950/50"
+          className="flex items-start gap-3 rounded-xl border border-slate-100 bg-slate-50/70 p-4 dark:border-slate-800 dark:bg-slate-950/50"
         >
-          <SkeletonBlock className="h-10 w-10 shrink-0 rounded-xl" />
 
-          <div className="min-w-0 flex-1 space-y-2">
-            <SkeletonBlock className="h-3 w-4/5" />
-            <SkeletonBlock className="h-2.5 w-2/5" />
+          <SkeletonBlock className="h-11 w-11 shrink-0 rounded-xl" />
+
+          <div className="min-w-0 flex-1 space-y-3">
+
+            <SkeletonBlock className="h-4 w-4/5" />
+
+            <SkeletonBlock className="h-3 w-2/5" />
+
+            <div className="flex gap-2">
+
+              <SkeletonBlock className="h-6 w-24 rounded-full" />
+
+              <SkeletonBlock className="h-6 w-16 rounded-full" />
+
+            </div>
+
           </div>
 
-          <SkeletonBlock className="h-6 w-16 shrink-0 rounded-full" />
         </div>
+
       ))}
 
       <div className="flex items-center justify-center gap-2 py-3 text-xs font-medium text-teal-600 dark:text-teal-400">
+
         <Loader2 className="h-4 w-4 motion-safe:animate-spin" />
-        Loading recent processing activity...
+
+        Loading recent document history...
+
       </div>
+
+    </div>
+  );
+}
+
+/* ---------- INLINE ERROR ---------- */
+
+function InlineError({
+  message,
+}: {
+  message: string;
+}) {
+  return (
+    <div
+      role="alert"
+      className="flex items-start gap-2 rounded-xl bg-red-50 p-3 text-xs leading-relaxed text-red-700 dark:bg-red-950 dark:text-red-400"
+    >
+
+      <AlertCircle className="h-4 w-4 shrink-0" />
+
+      {message}
+
     </div>
   );
 }
@@ -678,14 +1891,11 @@ function ErrorState({
       role="alert"
       className="flex flex-col items-center justify-center gap-3 rounded-2xl border border-red-200 bg-red-50/70 p-8 text-center dark:border-red-900/60 dark:bg-red-950/20"
     >
+
       <AlertCircle className="h-8 w-8 text-red-500" />
 
       <p className="text-sm font-medium text-red-700 dark:text-red-400">
         {message}
-      </p>
-
-      <p className="text-xs text-slate-500 dark:text-slate-400">
-        Please check your connection and try again.
       </p>
 
       <Button
@@ -694,127 +1904,14 @@ function ErrorState({
         onClick={onRetry}
         className="rounded-xl"
       >
+
         <RefreshCw className="mr-2 h-4 w-4" />
+
         Try Again
+
       </Button>
+
     </div>
-  );
-}
-
-/* ---------- UPLOAD CARD ---------- */
-
-interface UploadCardProps {
-  uploadedFile: File | null;
-  isProcessing: boolean;
-  uploadError: string;
-  uploadSuccess: string;
-  fileInputRef: React.RefObject<HTMLInputElement | null>;
-  onFileChange: (e: React.ChangeEvent<HTMLInputElement>) => void;
-  onUploadClick: () => void;
-  disabled: boolean;
-}
-
-function UploadCard({
-  uploadedFile,
-  isProcessing,
-  uploadError,
-  uploadSuccess,
-  fileInputRef,
-  onFileChange,
-  onUploadClick,
-  disabled,
-}: UploadCardProps) {
-  return (
-    <Card className="h-full rounded-2xl border-slate-200 bg-white shadow-sm transition-all duration-300 hover:-translate-y-1 hover:shadow-lg dark:border-slate-800 dark:bg-slate-900">
-      <CardHeader>
-        <div className="mb-3 w-fit rounded-xl bg-blue-50 p-3 dark:bg-blue-950">
-          <Upload className="h-6 w-6 text-blue-600 dark:text-blue-400" />
-        </div>
-
-        <CardTitle className="text-base">
-          Upload Documents
-        </CardTitle>
-
-        <CardDescription className="leading-relaxed">
-          Process clinical documents. PDF, TXT and JSON.
-        </CardDescription>
-      </CardHeader>
-
-      <CardContent className="mt-auto space-y-3">
-        <input
-          ref={fileInputRef}
-          type="file"
-          className="hidden"
-          onChange={onFileChange}
-          disabled={isProcessing}
-        />
-
-        <Button
-          className="w-full rounded-xl bg-teal-600 text-white hover:bg-teal-700"
-          onClick={onUploadClick}
-          disabled={isProcessing || disabled}
-        >
-          {isProcessing ? (
-            <Loader2 className="mr-2 h-4 w-4 motion-safe:animate-spin" />
-          ) : (
-            <Upload className="mr-2 h-4 w-4" />
-          )}
-
-          {isProcessing
-            ? "Processing..."
-            : uploadedFile
-            ? "Process File"
-            : "Upload File"}
-        </Button>
-
-        {uploadedFile && (
-          <p className="truncate rounded-lg bg-slate-50 p-2 text-xs text-slate-500 dark:bg-slate-800 dark:text-slate-300">
-            Selected: {uploadedFile.name}
-          </p>
-        )}
-
-        {isProcessing && (
-          <div
-            role="status"
-            className="space-y-3 rounded-xl border border-teal-100 bg-teal-50 p-3 dark:border-teal-900 dark:bg-teal-950/50"
-          >
-            <div className="flex items-center gap-2">
-              <Loader2 className="h-4 w-4 shrink-0 text-teal-600 motion-safe:animate-spin dark:text-teal-400" />
-
-              <p className="text-xs font-medium text-teal-700 dark:text-teal-400">
-                Processing your document...
-              </p>
-            </div>
-
-            <div className="clinical-shimmer h-2 w-full rounded-full" />
-
-            <p className="text-xs leading-relaxed text-slate-500 dark:text-slate-400">
-              Please wait while your request completes.
-            </p>
-          </div>
-        )}
-
-        {uploadSuccess && (
-          <div
-            role="status"
-            className="flex items-start gap-2 rounded-xl bg-emerald-50 p-3 text-xs text-emerald-700 dark:bg-emerald-950 dark:text-emerald-400"
-          >
-            <CheckCircle2 className="h-4 w-4 shrink-0" />
-            {uploadSuccess}
-          </div>
-        )}
-
-        {uploadError && (
-          <div
-            role="alert"
-            className="flex items-start gap-2 rounded-xl bg-red-50 p-3 text-xs text-red-700 dark:bg-red-950 dark:text-red-400"
-          >
-            <AlertCircle className="h-4 w-4 shrink-0" />
-            {uploadError}
-          </div>
-        )}
-      </CardContent>
-    </Card>
   );
 }
 
@@ -834,15 +1931,25 @@ function ActionCard({
   route: string;
 }) {
   return (
-    <Link href={route} className="group block h-full">
-      <Card className="h-full rounded-2xl border-slate-200 bg-white shadow-sm transition-all duration-300 hover:-translate-y-1 hover:border-teal-300 hover:shadow-lg dark:border-slate-800 dark:bg-slate-900 dark:hover:border-teal-800">
+    <Link
+      href={route}
+      className="group block h-full"
+    >
+
+      <Card className={`${CARD_STYLE} flex h-full flex-col transition-all duration-300 hover:-translate-y-1 hover:border-teal-300 hover:shadow-lg dark:hover:border-teal-800`}>
+
         <CardHeader>
+
           <div className="mb-3 flex items-center justify-between">
+
             <div className={`rounded-xl p-3 ${colorMap[color]}`}>
+
               <Icon className="h-6 w-6" />
+
             </div>
 
             <ArrowUpRight className="h-5 w-5 text-slate-400 transition-all group-hover:-translate-y-1 group-hover:translate-x-1 group-hover:text-teal-600" />
+
           </div>
 
           <CardTitle className="text-base">
@@ -852,15 +1959,23 @@ function ActionCard({
           <CardDescription className="leading-relaxed">
             {description}
           </CardDescription>
+
         </CardHeader>
 
         <CardContent className="mt-auto">
+
           <div className="flex items-center justify-between rounded-xl bg-slate-50 px-4 py-3 text-sm font-medium text-slate-700 transition-colors group-hover:bg-teal-50 group-hover:text-teal-700 dark:bg-slate-800 dark:text-slate-300 dark:group-hover:bg-teal-950 dark:group-hover:text-teal-400">
+
             Open Workspace
+
             <ArrowUpRight className="h-4 w-4" />
+
           </div>
+
         </CardContent>
+
       </Card>
+
     </Link>
   );
 }
@@ -871,50 +1986,125 @@ function Stat({
   icon: Icon,
   label,
   value,
-  suffix = "",
+  description,
   color,
   loading = false,
 }: {
   icon: LucideIcon;
   label: string;
   value: number | string;
-  suffix?: string;
+  description: string;
   color: string;
   loading?: boolean;
 }) {
   return (
     <Card
       aria-busy={loading}
-      className="rounded-2xl border-slate-200 bg-white shadow-sm transition-all hover:shadow-md dark:border-slate-800 dark:bg-slate-900"
+      className={`${CARD_STYLE} group transition-all duration-300 hover:-translate-y-1 hover:shadow-lg`}
     >
-      <CardContent>
+
+      <CardContent className="p-5">
+
         <div className="flex items-center justify-between gap-3">
+
           <div className={`rounded-xl p-3 ${colorMap[color]}`}>
-            <Icon className="h-5 w-5" />
+
+            <Icon className="h-6 w-6" />
+
           </div>
 
           {loading ? (
-            <Loader2 className="h-4 w-4 text-teal-500 motion-safe:animate-spin" />
+
+            <Loader2 className="h-5 w-5 text-teal-500 motion-safe:animate-spin" />
+
           ) : (
-            <Activity className="h-4 w-4 text-slate-300 dark:text-slate-600" />
+
+            <Activity className="h-5 w-5 text-slate-300 group-hover:text-teal-500 dark:text-slate-600" />
+
           )}
+
         </div>
 
         {loading ? (
-          <div className="mt-5 flex h-9 items-center">
-            <SkeletonBlock className="h-8 w-24" />
-          </div>
+
+          <SkeletonBlock className="mt-5 h-10 w-24" />
+
         ) : (
-          <p className="mt-5 text-3xl font-bold tracking-tight text-slate-900 dark:text-white">
+
+          <p className="mt-5 text-4xl font-bold tracking-tight text-slate-900 dark:text-white">
+
             {value}
-            {suffix}
+
           </p>
+
         )}
 
-        <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+        <p className="mt-2 text-sm font-semibold text-slate-700 dark:text-slate-300">
+
           {label}
+
         </p>
+
+        <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+
+          {description}
+
+        </p>
+
       </CardContent>
+
+    </Card>
+  );
+}
+
+/* ---------- CLINICAL HIGHLIGHT CARD ---------- */
+
+function ClinicalCard({
+  icon: Icon,
+  label,
+  count,
+  color,
+  loading,
+}: {
+  icon: LucideIcon;
+  label: string;
+  count: number | string;
+  color: string;
+  loading: boolean;
+}) {
+  return (
+    <Card className={`${CARD_STYLE} transition-all duration-300 hover:-translate-y-1 hover:shadow-md`}>
+
+      <CardContent className="p-4">
+
+        <div className={`inline-flex rounded-xl p-3 ${colorMap[color]}`}>
+
+          <Icon className="h-5 w-5" />
+
+        </div>
+
+        {loading ? (
+
+          <SkeletonBlock className="mt-4 h-9 w-16" />
+
+        ) : (
+
+          <p className="mt-4 text-3xl font-bold text-slate-900 dark:text-white">
+
+            {count}
+
+          </p>
+
+        )}
+
+        <p className="mt-2 text-xs font-medium text-slate-500 dark:text-slate-400">
+
+          {label}
+
+        </p>
+
+      </CardContent>
+
     </Card>
   );
 }
