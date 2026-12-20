@@ -6,11 +6,14 @@ import {
   useEffect,
   useRef,
   useCallback,
-  type ReactNode,
 } from "react";
 
 import { useAuth } from "@/context/AuthContext";
 import Link from "next/link";
+
+import ClinicalSummary, {
+  type ClinicalSummaryData,
+} from "@/components/ClinicalSummary";
 
 import {
   Card,
@@ -31,8 +34,8 @@ import {
   Brain,
   CheckCircle2,
   Zap,
-  Eye,
   ArrowUpRight,
+  ArrowDown,
   ShieldCheck,
   Clock,
   AlertCircle,
@@ -66,13 +69,29 @@ const CARD_STYLE =
 
 const SAMPLE_TEXT = `Patient Name: John Smith
 Age: 45 years
-Diagnosis: Type 2 diabetes mellitus
+Gender: Male
+Report Date: 2026-12-20
+
+Diagnosis: Type 2 diabetes mellitus and hypertension
+
 Symptoms: Fatigue, headache and dizziness
-Medication: Metformin 500 mg
-Blood pressure: 120/80 mmHg
+
+Medications:
+Metformin 500 mg
+Amlodipine 5 mg
+
+Vital Signs:
+Blood pressure: 140/90 mmHg
 Heart rate: 78 bpm
+Body temperature: 37 °C
+
+Laboratory Results:
 HbA1c: 7.2%
 Blood glucose: 140 mg/dL
+Hemoglobin: 13.5 g/dL
+
+Recommended Procedure: Chest X-ray
+
 Follow-up Date: 2027-01-15`;
 
 /* ---------- TYPES ---------- */
@@ -105,25 +124,36 @@ interface ExtractionResult {
   entities: Entity[];
   total_entities: number;
   category_breakdown: Record<string, number>;
+  summary: ClinicalSummaryData | null;
 }
 
 /* ---------- COLOR STYLES ---------- */
 
 const colorMap: Record<string, string> = {
   blue: "bg-blue-50 text-blue-600 dark:bg-blue-950 dark:text-blue-400",
+
   teal: "bg-teal-50 text-teal-600 dark:bg-teal-950 dark:text-teal-400",
+
   purple: "bg-purple-50 text-purple-600 dark:bg-purple-950 dark:text-purple-400",
+
   orange: "bg-amber-50 text-amber-600 dark:bg-amber-950 dark:text-amber-400",
+
   rose: "bg-rose-50 text-rose-600 dark:bg-rose-950 dark:text-rose-400",
+
   cyan: "bg-cyan-50 text-cyan-600 dark:bg-cyan-950 dark:text-cyan-400",
+
   slate: "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400",
 };
 
 const entityColors: Record<string, string> = {
   PATIENT_NAME: colorMap.blue,
   PERSON: colorMap.blue,
+  PATIENT_ID: colorMap.blue,
+  AGE: colorMap.purple,
+  GENDER: colorMap.purple,
   DIAGNOSIS: colorMap.orange,
   DISEASE: colorMap.orange,
+  DISEASES: colorMap.orange,
   MEDICATION: colorMap.teal,
   MEDICATIONS: colorMap.teal,
   SYMPTOM: colorMap.rose,
@@ -193,6 +223,78 @@ async function getApiError(
   }
 }
 
+/* ---------- SUMMARY RESPONSE VALIDATION ---------- */
+
+function isValidSummary(
+  value: unknown
+): value is ClinicalSummaryData {
+
+  if (!value || typeof value !== "object") {
+    return false;
+  }
+
+  const summary = value as Record<string, unknown>;
+
+  const requiredObjects = [
+    "patient",
+    "vital_signs",
+    "follow_up",
+    "statistics",
+    "metadata",
+  ];
+
+  const requiredArrays = [
+    "diagnoses",
+    "symptoms",
+    "medications",
+    "laboratory_results",
+    "measurements",
+    "procedures",
+    "medical_devices",
+    "specimens",
+    "observations",
+    "observation_results",
+    "encounters",
+    "dates",
+  ];
+
+  const validObjects = requiredObjects.every((key) => {
+    const item = summary[key];
+
+    return (
+      item !== null &&
+      typeof item === "object" &&
+      !Array.isArray(item)
+    );
+  });
+
+  const validArrays = requiredArrays.every(
+    (key) => Array.isArray(summary[key])
+  );
+
+  if (!validObjects || !validArrays) {
+    return false;
+  }
+
+  const metadata = summary.metadata as Record<
+    string,
+    unknown
+  >;
+
+  const statistics = summary.statistics as Record<
+    string,
+    unknown
+  >;
+
+  return (
+    Array.isArray(metadata.limitations) &&
+    typeof statistics.total_entities === "number" &&
+    typeof statistics.total_categories === "number" &&
+    statistics.category_breakdown !== null &&
+    typeof statistics.category_breakdown === "object"
+  );
+}
+
 /* ---------- MAIN COMPONENT ---------- */
 
 export default function HealthcareNLPDashboard() {
@@ -256,13 +358,22 @@ export default function HealthcareNLPDashboard() {
   const fileInputRef =
     useRef<HTMLInputElement>(null);
 
+  const summaryRef =
+    useRef<HTMLElement>(null);
+
   const uploadLock = useRef(false);
   const extractionLock = useRef(false);
+
+  const sessionRef = useRef(token);
+  sessionRef.current = token;
 
   const statsController =
     useRef<AbortController | null>(null);
 
   const logsController =
+    useRef<AbortController | null>(null);
+
+  const extractionController =
     useRef<AbortController | null>(null);
 
   const copyTimer =
@@ -322,7 +433,9 @@ export default function HealthcareNLPDashboard() {
       }
 
       setStats(data);
+
     } catch (error) {
+
       if (controller.signal.aborted) return;
 
       setStats(null);
@@ -332,11 +445,15 @@ export default function HealthcareNLPDashboard() {
           ? error.message
           : "Unable to load dashboard statistics."
       );
+
     } finally {
+
       if (!controller.signal.aborted) {
         setStatsLoading(false);
       }
+
     }
+
   }, [token]);
 
   /* ---------- FETCH PROCESSING HISTORY ---------- */
@@ -354,6 +471,7 @@ export default function HealthcareNLPDashboard() {
     setLogsError("");
 
     try {
+
       const response = await fetch(
         `${API_URL}/api/dashboard/logs`,
         {
@@ -385,7 +503,9 @@ export default function HealthcareNLPDashboard() {
       }
 
       setProcessingLogs(data);
+
     } catch (error) {
+
       if (controller.signal.aborted) return;
 
       setProcessingLogs([]);
@@ -395,16 +515,21 @@ export default function HealthcareNLPDashboard() {
           ? error.message
           : "Unable to load processing history."
       );
+
     } finally {
+
       if (!controller.signal.aborted) {
         setLogsLoading(false);
       }
+
     }
+
   }, [token]);
 
   /* ---------- INITIAL LOADING ---------- */
 
   useEffect(() => {
+
     if (authLoading || !user || !token) return;
 
     fetchDashboardStats();
@@ -414,6 +539,7 @@ export default function HealthcareNLPDashboard() {
       statsController.current?.abort();
       logsController.current?.abort();
     };
+
   }, [
     user,
     token,
@@ -422,13 +548,43 @@ export default function HealthcareNLPDashboard() {
     fetchProcessingLogs,
   ]);
 
+  /* ---------- SESSION RESET ---------- */
+
   useEffect(() => {
+
+    extractionController.current?.abort();
+
+    extractionLock.current = false;
+
+    setQuickText("");
+    setExtractionResult(null);
+    setExtractionError("");
+    setIsExtracting(false);
+    setSelectedCategory("all");
+    setCopied(false);
+    setCopyError("");
+
+    setUploadedFile(null);
+    setUploadSuccess("");
+    setUploadError("");
+
+    if (fileInputRef.current) {
+      fileInputRef.current.value = "";
+    }
+
+    if (copyTimer.current) {
+      clearTimeout(copyTimer.current);
+    }
+
     return () => {
+      extractionController.current?.abort();
+
       if (copyTimer.current) {
         clearTimeout(copyTimer.current);
       }
     };
-  }, []);
+
+  }, [token]);
 
   /* ---------- REFRESH DASHBOARD ---------- */
 
@@ -442,12 +598,15 @@ export default function HealthcareNLPDashboard() {
   /* ---------- UPLOAD HANDLER ---------- */
 
   const handleUploadDocuments = async () => {
+
     if (uploadLock.current || !token) return;
 
     if (!uploadedFile) {
       fileInputRef.current?.click();
       return;
     }
+
+    const requestToken = token;
 
     uploadLock.current = true;
 
@@ -456,6 +615,7 @@ export default function HealthcareNLPDashboard() {
     setUploadSuccess("");
 
     try {
+
       const formData = new FormData();
 
       formData.append("file", uploadedFile);
@@ -464,9 +624,11 @@ export default function HealthcareNLPDashboard() {
         `${API_URL}/upload`,
         {
           method: "POST",
+
           headers: {
-            Authorization: `Bearer ${token}`,
+            Authorization: `Bearer ${requestToken}`,
           },
+
           body: formData,
         }
       );
@@ -481,6 +643,10 @@ export default function HealthcareNLPDashboard() {
       }
 
       const data = await response.json();
+
+      if (sessionRef.current !== requestToken) {
+        return;
+      }
 
       const total = Array.isArray(data.entities)
         ? data.entities.length
@@ -499,58 +665,101 @@ export default function HealthcareNLPDashboard() {
       }
 
       await refreshDashboard();
+
     } catch (error) {
+
+      if (sessionRef.current !== requestToken) {
+        return;
+      }
+
       setUploadError(
         error instanceof Error
           ? error.message
           : "Unable to process your document."
       );
+
     } finally {
+
       uploadLock.current = false;
       setIsProcessing(false);
+
     }
+
   };
 
-  /* ---------- QUICK EXTRACTION ---------- */
+  /* ---------- RESET EXTRACTION RESULTS ---------- */
 
-  const handleQuickExtraction = async () => {
-    if (extractionLock.current || !token) return;
+  const resetExtractionResults = () => {
 
-    const text = quickText.trim();
-
-    setExtractionError("");
     setExtractionResult(null);
+    setExtractionError("");
     setSelectedCategory("all");
     setCopied(false);
     setCopyError("");
 
+    if (copyTimer.current) {
+      clearTimeout(copyTimer.current);
+    }
+
+  };
+
+  /* ---------- QUICK EXTRACTION AND SUMMARY ---------- */
+
+  const handleQuickExtraction = async () => {
+
+    if (extractionLock.current || !token) return;
+
+    const text = quickText.trim();
+
+    resetExtractionResults();
+
     if (!text) {
+
       setExtractionError(
         "Please enter clinical text before extracting entities."
       );
+
       return;
+
     }
 
     if (text.length > MAX_TEXT_LENGTH) {
+
       setExtractionError(
         "Clinical text must not exceed 20,000 characters."
       );
+
       return;
+
     }
 
+    extractionController.current?.abort();
+
+    const controller = new AbortController();
+
+    extractionController.current = controller;
+
     extractionLock.current = true;
+
     setIsExtracting(true);
 
     try {
+
       const response = await fetch(
         `${API_URL}/api/extract`,
         {
           method: "POST",
+
           headers: {
             Authorization: `Bearer ${token}`,
             "Content-Type": "application/json",
           },
+
           body: JSON.stringify({ text }),
+
+          signal: controller.signal,
+
+          cache: "no-store",
         }
       );
 
@@ -558,12 +767,14 @@ export default function HealthcareNLPDashboard() {
         throw new Error(
           await getApiError(
             response,
-            "Unable to extract clinical entities."
+            "Unable to analyze clinical text."
           )
         );
       }
 
       const data = await response.json();
+
+      if (controller.signal.aborted) return;
 
       if (!Array.isArray(data.entities)) {
         throw new Error(
@@ -586,48 +797,100 @@ export default function HealthcareNLPDashboard() {
         Object.create(null);
 
       entities.forEach((entity) => {
+
         const label = entity.label.toUpperCase();
 
         breakdown[label] =
           (breakdown[label] || 0) + 1;
+
       });
+
+      /* NEW: CLINICAL SUMMARY */
+
+      const summary = isValidSummary(data.summary)
+        ? data.summary
+        : null;
 
       setExtractionResult({
         entities,
         total_entities: entities.length,
         category_breakdown: breakdown,
+        summary,
       });
+
     } catch (error) {
+
+      if (controller.signal.aborted) return;
+
       setExtractionError(
         error instanceof Error
           ? error.message
           : "Clinical extraction failed."
       );
+
     } finally {
-      extractionLock.current = false;
-      setIsExtracting(false);
+
+      if (
+        extractionController.current === controller
+      ) {
+
+        extractionLock.current = false;
+
+        if (!controller.signal.aborted) {
+          setIsExtracting(false);
+        }
+
+      }
+
     }
+
   };
 
   /* ---------- CLEAR EXTRACTION ---------- */
 
   const clearExtraction = () => {
+
     setQuickText("");
-    setExtractionResult(null);
-    setExtractionError("");
-    setSelectedCategory("all");
-    setCopied(false);
-    setCopyError("");
+
+    resetExtractionResults();
+
+  };
+
+  /* ---------- LOAD SAMPLE ---------- */
+
+  const loadSample = () => {
+
+    setQuickText(SAMPLE_TEXT);
+
+    resetExtractionResults();
+
+  };
+
+  /* ---------- SCROLL TO SUMMARY ---------- */
+
+  const viewClinicalSummary = () => {
+
+    const reducedMotion = window.matchMedia(
+      "(prefers-reduced-motion: reduce)"
+    ).matches;
+
+    summaryRef.current?.scrollIntoView({
+      behavior: reducedMotion ? "auto" : "smooth",
+      block: "start",
+    });
+
   };
 
   /* ---------- COPY RESULTS ---------- */
 
   const copyResults = async () => {
+
     if (!extractionResult) return;
 
     setCopyError("");
 
     try {
+
       await navigator.clipboard.writeText(
         JSON.stringify(
           extractionResult.entities,
@@ -646,22 +909,28 @@ export default function HealthcareNLPDashboard() {
         () => setCopied(false),
         2000
       );
+
     } catch {
+
       setCopyError(
         "Unable to copy results. Clipboard access may be unavailable."
       );
+
     }
+
   };
 
   /* ---------- CLINICAL STATISTICS ---------- */
 
   const getCategoryCount = (...labels: string[]) => {
+
     return labels.reduce(
       (total, label) =>
         total +
         (stats?.categoryBreakdown?.[label] || 0),
       0
     );
+
   };
 
   const clinicalHighlights = [
@@ -675,6 +944,7 @@ export default function HealthcareNLPDashboard() {
       icon: Stethoscope,
       color: "orange",
     },
+
     {
       label: "Medications",
       count: getCategoryCount(
@@ -684,6 +954,7 @@ export default function HealthcareNLPDashboard() {
       icon: Pill,
       color: "teal",
     },
+
     {
       label: "Symptoms",
       count: getCategoryCount(
@@ -693,18 +964,21 @@ export default function HealthcareNLPDashboard() {
       icon: HeartPulse,
       color: "rose",
     },
+
     {
       label: "Lab Tests",
       count: getCategoryCount("LAB_TEST"),
       icon: FlaskConical,
       color: "purple",
     },
+
     {
       label: "Measurements",
       count: getCategoryCount("MEASUREMENT"),
       icon: Activity,
       color: "cyan",
     },
+
     {
       label: "Entity Categories",
       count: stats?.entityCategories ?? 0,
@@ -739,6 +1013,7 @@ export default function HealthcareNLPDashboard() {
         <div className="flex flex-wrap items-center justify-between gap-4">
 
           <div>
+
             <p className="text-sm font-medium text-teal-600 dark:text-teal-400">
               Clinical NLP / Overview
             </p>
@@ -750,6 +1025,7 @@ export default function HealthcareNLPDashboard() {
             <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
               Manage clinical documents, EHR records and extracted insights.
             </p>
+
           </div>
 
           <div className="flex flex-wrap items-center gap-3">
@@ -764,6 +1040,7 @@ export default function HealthcareNLPDashboard() {
               }
               className="rounded-xl"
             >
+
               <RefreshCw
                 className={`mr-2 h-4 w-4 ${
                   dashboardLoading
@@ -773,6 +1050,7 @@ export default function HealthcareNLPDashboard() {
               />
 
               Refresh
+
             </Button>
 
             <div className="flex items-center gap-2 rounded-full border border-teal-200 bg-teal-50 px-4 py-2 text-xs font-medium text-teal-700 dark:border-teal-900 dark:bg-teal-950 dark:text-teal-400">
@@ -782,7 +1060,9 @@ export default function HealthcareNLPDashboard() {
               Clinical Workspace
 
             </div>
+
           </div>
+
         </div>
 
         {/* WELCOME BANNER */}
@@ -819,8 +1099,8 @@ export default function HealthcareNLPDashboard() {
             <p className="mt-3 max-w-xl text-sm leading-relaxed text-teal-100/80 md:text-base">
 
               Transform unstructured clinical documents and
-              structured electronic health records into
-              meaningful clinical information.
+              structured electronic health records into meaningful
+              clinical entities and organized patient summaries.
 
             </p>
 
@@ -859,8 +1139,23 @@ export default function HealthcareNLPDashboard() {
 
               </Link>
 
+              <a
+                href="#quick-extraction"
+                className="inline-flex items-center gap-2 rounded-xl border border-white/20 bg-white/10 px-4 py-2 text-sm font-medium transition-colors hover:bg-white/20"
+              >
+
+                <Zap className="h-4 w-4" />
+
+                Quick Extraction
+
+                <ArrowDown className="h-4 w-4" />
+
+              </a>
+
             </div>
+
           </div>
+
         </section>
 
         {/* SYSTEM OVERVIEW */}
@@ -891,11 +1186,14 @@ export default function HealthcareNLPDashboard() {
           </div>
 
           {statsError && !statsLoading ? (
+
             <ErrorState
               message={statsError}
               onRetry={fetchDashboardStats}
             />
+
           ) : (
+
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
 
               <Stat
@@ -935,7 +1233,9 @@ export default function HealthcareNLPDashboard() {
               />
 
             </div>
+
           )}
+
         </section>
 
         {/* CLINICAL HIGHLIGHTS */}
@@ -957,6 +1257,7 @@ export default function HealthcareNLPDashboard() {
           <div className="grid grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-6">
 
             {clinicalHighlights.map((item) => (
+
               <ClinicalCard
                 key={item.label}
                 icon={item.icon}
@@ -965,6 +1266,7 @@ export default function HealthcareNLPDashboard() {
                 color={item.color}
                 loading={statsLoading || authLoading}
               />
+
             ))}
 
           </div>
@@ -996,7 +1298,9 @@ export default function HealthcareNLPDashboard() {
               <CardHeader>
 
                 <div className={`mb-3 w-fit rounded-xl p-3 ${colorMap.blue}`}>
+
                   <Upload className="h-6 w-6" />
+
                 </div>
 
                 <CardTitle className="text-base">
@@ -1017,12 +1321,14 @@ export default function HealthcareNLPDashboard() {
                   className="hidden"
                   disabled={isProcessing}
                   onChange={(event) => {
+
                     setUploadedFile(
                       event.target.files?.[0] || null
                     );
 
                     setUploadError("");
                     setUploadSuccess("");
+
                   }}
                 />
 
@@ -1047,6 +1353,7 @@ export default function HealthcareNLPDashboard() {
                 </Button>
 
                 {uploadedFile && (
+
                   <div className="flex items-center gap-2 rounded-lg bg-slate-50 p-3 dark:bg-slate-800">
 
                     <FileText className="h-4 w-4 shrink-0 text-teal-500" />
@@ -1055,7 +1362,9 @@ export default function HealthcareNLPDashboard() {
                       title={uploadedFile.name}
                       className="min-w-0 flex-1 truncate text-xs text-slate-600 dark:text-slate-300"
                     >
+
                       {uploadedFile.name}
+
                     </p>
 
                     <button
@@ -1063,21 +1372,30 @@ export default function HealthcareNLPDashboard() {
                       aria-label="Remove selected file"
                       disabled={isProcessing}
                       onClick={() => {
+
                         setUploadedFile(null);
 
                         if (fileInputRef.current) {
                           fileInputRef.current.value = "";
                         }
+
                       }}
                     >
+
                       <Trash2 className="h-4 w-4 text-slate-400 hover:text-red-500" />
+
                     </button>
 
                   </div>
+
                 )}
 
                 {isProcessing && (
-                  <div role="status" className="space-y-3 rounded-xl border border-teal-100 bg-teal-50 p-3 dark:border-teal-900 dark:bg-teal-950/50">
+
+                  <div
+                    role="status"
+                    className="space-y-3 rounded-xl border border-teal-100 bg-teal-50 p-3 dark:border-teal-900 dark:bg-teal-950/50"
+                  >
 
                     <LoadingStatus message="Analyzing document..." />
 
@@ -1088,10 +1406,15 @@ export default function HealthcareNLPDashboard() {
                     </p>
 
                   </div>
+
                 )}
 
                 {uploadSuccess && (
-                  <div role="status" className="space-y-2 rounded-xl bg-emerald-50 p-3 text-xs text-emerald-700 dark:bg-emerald-950 dark:text-emerald-400">
+
+                  <div
+                    role="status"
+                    className="space-y-2 rounded-xl bg-emerald-50 p-3 text-xs text-emerald-700 dark:bg-emerald-950 dark:text-emerald-400"
+                  >
 
                     <div className="flex items-start gap-2">
 
@@ -1113,6 +1436,7 @@ export default function HealthcareNLPDashboard() {
                     </Link>
 
                   </div>
+
                 )}
 
                 {uploadError && (
@@ -1120,6 +1444,7 @@ export default function HealthcareNLPDashboard() {
                 )}
 
               </CardContent>
+
             </Card>
 
             <ActionCard
@@ -1147,6 +1472,7 @@ export default function HealthcareNLPDashboard() {
             />
 
           </div>
+
         </section>
 
         {/* ACTIVITY AND QUICK EXTRACTION */}
@@ -1168,7 +1494,9 @@ export default function HealthcareNLPDashboard() {
                 />
 
                 {logsLoading && (
+
                   <Loader2 className="h-5 w-5 text-teal-500 motion-safe:animate-spin" />
+
                 )}
 
               </div>
@@ -1181,12 +1509,16 @@ export default function HealthcareNLPDashboard() {
             >
 
               {logsLoading || authLoading ? (
+
                 <ActivitySkeleton />
+
               ) : logsError ? (
+
                 <ErrorState
                   message={logsError}
                   onRetry={fetchProcessingLogs}
                 />
+
               ) : processingLogs.length === 0 ? (
 
                 <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-slate-200 py-12 text-center dark:border-slate-700">
@@ -1214,24 +1546,34 @@ export default function HealthcareNLPDashboard() {
 
                     <div className="flex items-start gap-3">
 
-                      <div className={`shrink-0 rounded-xl p-3 ${
-                        log.status === "error"
-                          ? "bg-red-50 text-red-500 dark:bg-red-950"
-                          : log.status === "processing"
-                            ? colorMap.orange
-                            : log.source === "ehr"
-                              ? colorMap.teal
-                              : colorMap.blue
-                      }`}>
+                      <div
+                        className={`shrink-0 rounded-xl p-3 ${
+                          log.status === "error"
+                            ? "bg-red-50 text-red-500 dark:bg-red-950"
+                            : log.status === "processing"
+                              ? colorMap.orange
+                              : log.source === "ehr"
+                                ? colorMap.teal
+                                : colorMap.blue
+                        }`}
+                      >
 
                         {log.status === "error" ? (
+
                           <AlertCircle className="h-5 w-5" />
+
                         ) : log.status === "processing" ? (
+
                           <Activity className="h-5 w-5" />
+
                         ) : log.source === "ehr" ? (
+
                           <Database className="h-5 w-5" />
+
                         ) : (
+
                           <FileText className="h-5 w-5" />
+
                         )}
 
                       </div>
@@ -1239,7 +1581,9 @@ export default function HealthcareNLPDashboard() {
                       <div className="min-w-0 flex-1">
 
                         <p className="break-words text-sm font-medium text-slate-800 dark:text-slate-200">
+
                           {log.message}
+
                         </p>
 
                         <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
@@ -1250,11 +1594,13 @@ export default function HealthcareNLPDashboard() {
 
                         <div className="mt-3 flex flex-wrap gap-2">
 
-                          <span className={`rounded-full px-2.5 py-1 text-xs font-medium ${
-                            log.source === "ehr"
-                              ? colorMap.teal
-                              : colorMap.blue
-                          }`}>
+                          <span
+                            className={`rounded-full px-2.5 py-1 text-xs font-medium ${
+                              log.source === "ehr"
+                                ? colorMap.teal
+                                : colorMap.blue
+                            }`}
+                          >
 
                             {log.source === "ehr"
                               ? "EHR Record"
@@ -1264,13 +1610,15 @@ export default function HealthcareNLPDashboard() {
 
                           </span>
 
-                          <span className={`rounded-full px-2.5 py-1 text-xs font-medium ${
-                            log.status === "success"
-                              ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-400"
-                              : log.status === "error"
-                                ? "bg-red-50 text-red-700 dark:bg-red-950 dark:text-red-400"
-                                : colorMap.orange
-                          }`}>
+                          <span
+                            className={`rounded-full px-2.5 py-1 text-xs font-medium ${
+                              log.status === "success"
+                                ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-400"
+                                : log.status === "error"
+                                  ? "bg-red-50 text-red-700 dark:bg-red-950 dark:text-red-400"
+                                  : colorMap.orange
+                            }`}
+                          >
 
                             {log.status === "success"
                               ? "Stored"
@@ -1309,18 +1657,22 @@ export default function HealthcareNLPDashboard() {
               </p>
 
             </CardContent>
+
           </Card>
 
           {/* QUICK EXTRACTION */}
 
-          <Card className={`${CARD_STYLE} xl:col-span-2`}>
+          <Card
+            id="quick-extraction"
+            className={`${CARD_STYLE} scroll-mt-6 xl:col-span-2`}
+          >
 
             <CardHeader>
 
               <SectionHeading
                 icon={Zap}
                 title="Quick Extraction"
-                description="Analyze clinical text instantly"
+                description="Extract entities and generate clinical summaries"
                 color="purple"
               />
 
@@ -1334,21 +1686,16 @@ export default function HealthcareNLPDashboard() {
                   htmlFor="clinical-text"
                   className="text-sm font-medium text-slate-700 dark:text-slate-300"
                 >
+
                   Clinical Text
+
                 </label>
 
                 <Button
                   variant="outline"
                   size="sm"
                   disabled={isExtracting}
-                  onClick={() => {
-                    setQuickText(SAMPLE_TEXT);
-                    setExtractionResult(null);
-                    setExtractionError("");
-                    setSelectedCategory("all");
-                    setCopied(false);
-                    setCopyError("");
-                  }}
+                  onClick={loadSample}
                   className="rounded-lg text-xs"
                 >
 
@@ -1367,12 +1714,11 @@ export default function HealthcareNLPDashboard() {
                 maxLength={MAX_TEXT_LENGTH}
                 disabled={isExtracting}
                 onChange={(event) => {
+
                   setQuickText(event.target.value);
-                  setExtractionError("");
-                  setExtractionResult(null);
-                  setSelectedCategory("all");
-                  setCopied(false);
-                  setCopyError("");
+
+                  resetExtractionResults();
+
                 }}
                 className="min-h-[220px] resize-y rounded-xl border-slate-200 bg-slate-50 focus-visible:ring-teal-500 dark:border-slate-700 dark:bg-slate-950"
               />
@@ -1380,7 +1726,7 @@ export default function HealthcareNLPDashboard() {
               <div className="flex items-center justify-between gap-3 text-xs text-slate-500 dark:text-slate-400">
 
                 <span>
-                  Text analysis
+                  Clinical text analysis
                 </span>
 
                 <span>
@@ -1390,7 +1736,9 @@ export default function HealthcareNLPDashboard() {
 
               </div>
 
-              <div className="flex gap-2">
+              {/* NEW EXTRACTION BUTTON */}
+
+              <div className="flex items-stretch gap-2">
 
                 <Button
                   onClick={handleQuickExtraction}
@@ -1399,18 +1747,22 @@ export default function HealthcareNLPDashboard() {
                     !quickText.trim() ||
                     !token
                   }
-                  className="flex-1 rounded-xl bg-teal-600 text-white hover:bg-teal-700"
+                  className="h-auto min-h-10 flex-1 whitespace-normal rounded-xl bg-teal-600 py-3 text-xs text-white hover:bg-teal-700 sm:text-sm"
                 >
 
                   {isExtracting ? (
-                    <Loader2 className="mr-2 h-4 w-4 motion-safe:animate-spin" />
+
+                    <Loader2 className="mr-2 h-4 w-4 shrink-0 motion-safe:animate-spin" />
+
                   ) : (
-                    <Eye className="mr-2 h-4 w-4" />
+
+                    <Sparkles className="mr-2 h-4 w-4 shrink-0" />
+
                   )}
 
                   {isExtracting
-                    ? "Extracting..."
-                    : "Extract Entities"}
+                    ? "Analyzing Clinical Text..."
+                    : "Extract & Summarize"}
 
                 </Button>
 
@@ -1419,7 +1771,7 @@ export default function HealthcareNLPDashboard() {
                   disabled={isExtracting}
                   onClick={clearExtraction}
                   aria-label="Clear clinical text and results"
-                  className="rounded-xl"
+                  className="h-auto rounded-xl"
                 >
 
                   <Trash2 className="h-4 w-4" />
@@ -1429,8 +1781,12 @@ export default function HealthcareNLPDashboard() {
               </div>
 
               {extractionError && (
+
                 <InlineError message={extractionError} />
+
               )}
+
+              {/* EXTRACTION LOADING */}
 
               {isExtracting && (
 
@@ -1442,16 +1798,20 @@ export default function HealthcareNLPDashboard() {
 
                   <div className="flex items-center gap-3">
 
-                    <Loader2 className="h-5 w-5 text-teal-500 motion-safe:animate-spin" />
+                    <Loader2 className="h-5 w-5 shrink-0 text-teal-500 motion-safe:animate-spin" />
 
                     <div>
 
                       <p className="text-sm font-semibold text-teal-700 dark:text-teal-400">
+
                         Analyzing clinical text...
+
                       </p>
 
                       <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                        Identifying clinical entities.
+
+                        Extracting entities and organizing clinical information.
+
                       </p>
 
                     </div>
@@ -1459,10 +1819,12 @@ export default function HealthcareNLPDashboard() {
                   </div>
 
                   {[0, 1, 2].map((item) => (
+
                     <SkeletonBlock
                       key={item}
                       className="h-12 w-full"
                     />
+
                   ))}
 
                 </div>
@@ -1475,14 +1837,19 @@ export default function HealthcareNLPDashboard() {
 
                 <div className="space-y-4">
 
-                  <div role="status" className="rounded-xl border border-emerald-100 bg-emerald-50 p-4 dark:border-emerald-900 dark:bg-emerald-950/40">
+                  <div
+                    role="status"
+                    className="rounded-xl border border-emerald-100 bg-emerald-50 p-4 dark:border-emerald-900 dark:bg-emerald-950/40"
+                  >
 
                     <div className="flex items-center gap-2">
 
                       <CheckCircle2 className="h-5 w-5 text-emerald-500" />
 
                       <p className="text-sm font-semibold text-emerald-700 dark:text-emerald-400">
+
                         Extraction Completed
+
                       </p>
 
                     </div>
@@ -1498,7 +1865,9 @@ export default function HealthcareNLPDashboard() {
                         </p>
 
                         <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+
                           Extracted Entities
+
                         </p>
 
                       </div>
@@ -1516,7 +1885,9 @@ export default function HealthcareNLPDashboard() {
                         </p>
 
                         <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+
                           Categories
+
                         </p>
 
                       </div>
@@ -1524,6 +1895,73 @@ export default function HealthcareNLPDashboard() {
                     </div>
 
                   </div>
+
+                  {/* NEW SUMMARY ACTION */}
+
+                  {extractionResult.summary ? (
+
+                    <div className="space-y-3 rounded-2xl border border-teal-200 bg-teal-50/70 p-4 dark:border-teal-900 dark:bg-teal-950/40">
+
+                      <div className="flex items-start gap-3">
+
+                        <div className="shrink-0 rounded-xl bg-teal-100 p-2.5 dark:bg-teal-900">
+
+                          <Sparkles className="h-5 w-5 text-teal-600 dark:text-teal-400" />
+
+                        </div>
+
+                        <div>
+
+                          <p className="text-sm font-semibold text-teal-800 dark:text-teal-300">
+
+                            Clinical Summary Ready
+
+                          </p>
+
+                          <p className="mt-1 text-xs leading-relaxed text-slate-500 dark:text-slate-400">
+
+                            Review the structured clinical information
+                            generated from your text.
+
+                          </p>
+
+                        </div>
+
+                      </div>
+
+                      <Button
+                        onClick={viewClinicalSummary}
+                        className="w-full rounded-xl bg-teal-600 text-white hover:bg-teal-700"
+                      >
+
+                        <Sparkles className="mr-2 h-4 w-4" />
+
+                        View Clinical Summary
+
+                        <ArrowDown className="ml-2 h-4 w-4" />
+
+                      </Button>
+
+                    </div>
+
+                  ) : (
+
+                    <div
+                      role="status"
+                      className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800 dark:border-amber-900 dark:bg-amber-950/30 dark:text-amber-300"
+                    >
+
+                      <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+
+                      <p>
+                        Entities were extracted successfully, but the
+                        clinical summary was not available in the API
+                        response. Check the updated backend deployment.
+                      </p>
+
+                    </div>
+
+                  )}
 
                   {extractionResult.total_entities > 0 ? (
 
@@ -1536,7 +1974,9 @@ export default function HealthcareNLPDashboard() {
                         <button
                           type="button"
                           aria-pressed={selectedCategory === "all"}
-                          onClick={() => setSelectedCategory("all")}
+                          onClick={() =>
+                            setSelectedCategory("all")
+                          }
                           className={`rounded-full border px-3 py-1.5 text-xs font-medium ${
                             selectedCategory === "all"
                               ? "border-teal-600 bg-teal-600 text-white"
@@ -1556,7 +1996,9 @@ export default function HealthcareNLPDashboard() {
                             key={label}
                             type="button"
                             aria-pressed={selectedCategory === label}
-                            onClick={() => setSelectedCategory(label)}
+                            onClick={() =>
+                              setSelectedCategory(label)
+                            }
                             className={`rounded-full border px-3 py-1.5 text-xs font-medium transition-colors ${
                               selectedCategory === label
                                 ? "border-teal-600 bg-teal-600 text-white"
@@ -1575,7 +2017,9 @@ export default function HealthcareNLPDashboard() {
                       <div className="flex items-center justify-between gap-3">
 
                         <h3 className="text-sm font-semibold text-slate-900 dark:text-white">
+
                           Extracted Results
+
                         </h3>
 
                         <Button
@@ -1586,9 +2030,13 @@ export default function HealthcareNLPDashboard() {
                         >
 
                           {copied ? (
+
                             <Check className="mr-2 h-3.5 w-3.5 text-emerald-500" />
+
                           ) : (
+
                             <Copy className="mr-2 h-3.5 w-3.5" />
+
                           )}
 
                           {copied ? "Copied" : "Copy All"}
@@ -1598,7 +2046,9 @@ export default function HealthcareNLPDashboard() {
                       </div>
 
                       {copyError && (
+
                         <InlineError message={copyError} />
+
                       )}
 
                       {/* ENTITY LIST */}
@@ -1618,11 +2068,13 @@ export default function HealthcareNLPDashboard() {
 
                             </p>
 
-                            <span className={`rounded-full px-2.5 py-1 text-[10px] font-semibold ${
-                              entityColors[
-                                entity.label.toUpperCase()
-                              ] || colorMap.slate
-                            }`}>
+                            <span
+                              className={`rounded-full px-2.5 py-1 text-[10px] font-semibold ${
+                                entityColors[
+                                  entity.label.toUpperCase()
+                                ] || colorMap.slate
+                              }`}
+                            >
 
                               {formatLabel(entity.label)}
 
@@ -1650,11 +2102,15 @@ export default function HealthcareNLPDashboard() {
                       <Brain className="mx-auto mb-3 h-8 w-8 text-slate-400" />
 
                       <p className="text-sm font-medium text-slate-700 dark:text-slate-300">
+
                         No clinical entities identified
+
                       </p>
 
                       <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
+
                         Try entering more detailed clinical text.
+
                       </p>
 
                     </div>
@@ -1665,23 +2121,106 @@ export default function HealthcareNLPDashboard() {
 
               )}
 
+              {/* QUICK EXTRACTION NOTICE */}
+
               <div className="flex items-start gap-2 rounded-xl bg-slate-50 p-3 dark:bg-slate-950">
 
                 <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-teal-500" />
 
                 <p className="text-xs leading-relaxed text-slate-500 dark:text-slate-400">
 
-                  Quick Extraction results are not saved as documents
-                  in the database. Use document upload to retain results.
+                  Quick Extraction results and summaries are not
+                  saved as documents in the database. Use document
+                  upload to retain clinical records. Use synthetic
+                  or de-identified information for demonstrations.
 
                 </p>
 
               </div>
 
             </CardContent>
+
           </Card>
 
         </div>
+
+        {/* NEW FULL-WIDTH CLINICAL SUMMARY */}
+
+        {extractionResult?.summary && !isExtracting && (
+
+          <section
+            ref={summaryRef}
+            id="clinical-summary"
+            className="scroll-mt-6 space-y-5 animate-in fade-in slide-in-from-bottom-4 duration-500 motion-reduce:animate-none"
+          >
+
+            {/* SUMMARY HEADER */}
+
+            <div className="flex flex-wrap items-center justify-between gap-4">
+
+              <div className="flex items-center gap-3">
+
+                <div className="shrink-0 rounded-2xl bg-teal-100 p-3 dark:bg-teal-950">
+
+                  <Sparkles className="h-6 w-6 text-teal-600 dark:text-teal-400" />
+
+                </div>
+
+                <div>
+
+                  <h2 className="text-xl font-bold tracking-tight text-slate-900 dark:text-white">
+
+                    Intelligent Clinical Summary
+
+                  </h2>
+
+                  <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+
+                    Structured information generated from your clinical text.
+
+                  </p>
+
+                </div>
+
+              </div>
+
+              <div className="flex items-center gap-2 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-medium text-emerald-700 dark:border-emerald-900 dark:bg-emerald-950 dark:text-emerald-400">
+
+                <CheckCircle2 className="h-4 w-4" />
+
+                Summary Generated
+
+              </div>
+
+            </div>
+
+            {/* REUSABLE SUMMARY COMPONENT */}
+
+            <ClinicalSummary
+              summary={extractionResult.summary}
+              filename="Quick_Clinical_Extraction"
+            />
+
+            {/* SUMMARY FOOTER */}
+
+            <div className="flex items-start gap-3 rounded-xl border border-teal-100 bg-teal-50/50 p-4 dark:border-teal-900 dark:bg-teal-950/20">
+
+              <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-teal-600 dark:text-teal-400" />
+
+              <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-400">
+
+                This summary organizes extracted clinical mentions
+                and is not a medical diagnosis. It is generated
+                using the clinical NLP engine and has not been
+                independently clinically validated.
+
+              </p>
+
+            </div>
+
+          </section>
+
+        )}
 
         {/* CLINICAL METHODOLOGY */}
 
@@ -1696,18 +2235,22 @@ export default function HealthcareNLPDashboard() {
           <div>
 
             <h3 className="text-sm font-semibold text-teal-800 dark:text-teal-300">
+
               Clinical Intelligence & Data Methodology
+
             </h3>
 
             <p className="mt-2 text-xs leading-relaxed text-slate-600 dark:text-slate-400">
 
               Uploaded documents are analyzed using clinical NLP.
               EHR records use structured extraction from synthetic
-              FHIR data. Statistics represent stored entity counts,
-              not unique patients or verified clinical outcomes.
-              Extraction accuracy requires independent evaluation.
-              This platform is intended for academic demonstration,
-              not clinical decision-making.
+              FHIR data. Clinical summaries organize extracted
+              information using rule-based methods. Statistics
+              represent stored entity counts, not unique patients
+              or verified clinical outcomes. Extraction accuracy
+              requires independent evaluation. This platform is
+              intended for academic demonstration, not clinical
+              decision-making.
 
             </p>
 
@@ -1730,6 +2273,7 @@ export default function HealthcareNLPDashboard() {
         </div>
 
       </div>
+
     </main>
   );
 }
@@ -1747,6 +2291,7 @@ function SectionHeading({
   description: string;
   color?: string;
 }) {
+
   return (
     <div className="flex items-center gap-3">
 
@@ -1759,17 +2304,22 @@ function SectionHeading({
       <div>
 
         <CardTitle className="text-lg">
+
           {title}
+
         </CardTitle>
 
         <CardDescription className="mt-1">
+
           {description}
+
         </CardDescription>
 
       </div>
 
     </div>
   );
+
 }
 
 /* ---------- LOADING STATUS ---------- */
@@ -1779,6 +2329,7 @@ function LoadingStatus({
 }: {
   message: string;
 }) {
+
   return (
     <div
       role="status"
@@ -1791,6 +2342,7 @@ function LoadingStatus({
 
     </div>
   );
+
 }
 
 /* ---------- SHIMMER BLOCK ---------- */
@@ -1800,17 +2352,20 @@ function SkeletonBlock({
 }: {
   className?: string;
 }) {
+
   return (
     <div
       aria-hidden="true"
       className={`clinical-shimmer rounded-lg bg-slate-200 dark:bg-slate-800 ${className}`}
     />
   );
+
 }
 
 /* ---------- ACTIVITY SKELETON ---------- */
 
 function ActivitySkeleton() {
+
   return (
     <div role="status" className="space-y-3">
 
@@ -1854,6 +2409,7 @@ function ActivitySkeleton() {
 
     </div>
   );
+
 }
 
 /* ---------- INLINE ERROR ---------- */
@@ -1863,6 +2419,7 @@ function InlineError({
 }: {
   message: string;
 }) {
+
   return (
     <div
       role="alert"
@@ -1875,6 +2432,7 @@ function InlineError({
 
     </div>
   );
+
 }
 
 /* ---------- ERROR STATE ---------- */
@@ -1886,6 +2444,7 @@ function ErrorState({
   message: string;
   onRetry: () => void;
 }) {
+
   return (
     <div
       role="alert"
@@ -1895,7 +2454,9 @@ function ErrorState({
       <AlertCircle className="h-8 w-8 text-red-500" />
 
       <p className="text-sm font-medium text-red-700 dark:text-red-400">
+
         {message}
+
       </p>
 
       <Button
@@ -1913,6 +2474,7 @@ function ErrorState({
 
     </div>
   );
+
 }
 
 /* ---------- ACTION CARD ---------- */
@@ -1930,6 +2492,7 @@ function ActionCard({
   color: string;
   route: string;
 }) {
+
   return (
     <Link
       href={route}
@@ -1953,11 +2516,15 @@ function ActionCard({
           </div>
 
           <CardTitle className="text-base">
+
             {title}
+
           </CardTitle>
 
           <CardDescription className="leading-relaxed">
+
             {description}
+
           </CardDescription>
 
         </CardHeader>
@@ -1978,6 +2545,7 @@ function ActionCard({
 
     </Link>
   );
+
 }
 
 /* ---------- STATISTICS CARD ---------- */
@@ -1997,6 +2565,7 @@ function Stat({
   color: string;
   loading?: boolean;
 }) {
+
   return (
     <Card
       aria-busy={loading}
@@ -2033,7 +2602,9 @@ function Stat({
 
           <p className="mt-5 text-4xl font-bold tracking-tight text-slate-900 dark:text-white">
 
-            {value}
+            {typeof value === "number"
+              ? value.toLocaleString()
+              : value}
 
           </p>
 
@@ -2055,6 +2626,7 @@ function Stat({
 
     </Card>
   );
+
 }
 
 /* ---------- CLINICAL HIGHLIGHT CARD ---------- */
@@ -2072,6 +2644,7 @@ function ClinicalCard({
   color: string;
   loading: boolean;
 }) {
+
   return (
     <Card className={`${CARD_STYLE} transition-all duration-300 hover:-translate-y-1 hover:shadow-md`}>
 
@@ -2091,7 +2664,9 @@ function ClinicalCard({
 
           <p className="mt-4 text-3xl font-bold text-slate-900 dark:text-white">
 
-            {count}
+            {typeof count === "number"
+              ? count.toLocaleString()
+              : count}
 
           </p>
 
@@ -2107,4 +2682,5 @@ function ClinicalCard({
 
     </Card>
   );
+
 }
