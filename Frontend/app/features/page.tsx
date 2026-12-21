@@ -3,6 +3,8 @@
 
 import { useState, useEffect } from "react";
 import Link from "next/link";
+import Image from "next/image";
+
 import {
   motion,
   AnimatePresence,
@@ -25,7 +27,6 @@ import {
   ScanLine,
   RefreshCw,
   ChevronDown,
-  Stethoscope,
   Lock,
   Loader2,
   Database,
@@ -33,6 +34,52 @@ import {
   BookOpen,
   Zap,
 } from "lucide-react";
+
+/* ================= CLINIQ BRAND ICON ================= */
+
+function BrandIcon({
+  size = "medium",
+  priority = false,
+}: {
+  size?: "small" | "medium" | "large";
+  priority?: boolean;
+}) {
+  const sizes = {
+    small: {
+      container: "h-9 w-9 rounded-lg",
+      image: "h-[84px] w-[84px]",
+      dimension: 84,
+    },
+    medium: {
+      container: "h-12 w-12 rounded-xl",
+      image: "h-[112px] w-[112px]",
+      dimension: 112,
+    },
+    large: {
+      container: "h-20 w-20 rounded-2xl",
+      image: "h-[186px] w-[186px]",
+      dimension: 186,
+    },
+  };
+
+  const currentSize = sizes[size];
+
+  return (
+    <div
+      aria-hidden="true"
+      className={`relative flex shrink-0 items-center justify-center overflow-hidden border border-teal-100 bg-white shadow-lg shadow-teal-500/10 dark:border-slate-700 ${currentSize.container}`}
+    >
+      <Image
+        src="/cliniq-logo.webp"
+        alt=""
+        width={currentSize.dimension}
+        height={currentSize.dimension}
+        priority={priority}
+        className={`pointer-events-none absolute left-1/2 top-1/2 max-w-none -translate-x-[52%] -translate-y-[38%] object-contain ${currentSize.image}`}
+      />
+    </div>
+  );
+}
 
 /* ================= FEATURE DATA ================= */
 
@@ -87,29 +134,29 @@ const features = [
     title: "Smart Clinical Summarization",
     category: "Intelligence",
     description:
-      "Explore how concise clinical summaries could help users review lengthy healthcare documents more efficiently.",
+      "Review concise, structured clinical summaries generated from supported clinical information using rule-based processing.",
     points: [
-      "Concise clinical information",
+      "Structured clinical summaries",
       "Important information highlights",
-      "Potential workflow improvements",
+      "Clinical document review",
     ],
-    status: "Concept",
+    status: "Rule-based",
     color: "text-violet-600 dark:text-violet-400",
     background: "bg-violet-50 dark:bg-violet-950/60",
     border: "border-violet-100 dark:border-violet-900",
   },
   {
     icon: Plug,
-    title: "EHR Integration",
+    title: "EHR & FHIR Integration",
     category: "Integration",
     description:
-      "Explore the potential for connecting clinical document analysis with Electronic Health Record systems.",
+      "Explore electronic health records and structured healthcare information through a FHIR-based integration demonstration.",
     points: [
-      "Healthcare interoperability",
-      "Connected clinical workflows",
-      "Structured data exchange",
+      "FHIR server connectivity",
+      "Sample patient record exploration",
+      "Clinical record import",
     ],
-    status: "Integration concept",
+    status: "Demonstration",
     color: "text-emerald-600 dark:text-emerald-400",
     background: "bg-emerald-50 dark:bg-emerald-950/60",
     border: "border-emerald-100 dark:border-emerald-900",
@@ -172,24 +219,34 @@ const workflowSteps = [
 
 const faqs = [
   {
-    question: "What is Clinical NLP?",
+    question: "What is CliniQ?",
     answer:
-      "Clinical NLP is a healthcare document analysis platform that uses natural language processing to identify and organize information from unstructured clinical text.",
+      "CliniQ is a clinical document analysis platform that uses natural language processing to identify and organize information from unstructured clinical text.",
   },
   {
     question: "How does medical entity extraction work?",
     answer:
-      "The NLP pipeline analyzes clinical text and identifies relevant entities. The extracted information is organized for review within the clinical workspace.",
+      "The NLP pipeline analyzes clinical text and identifies supported entities. The extracted information is organized for review within the CliniQ workspace.",
   },
   {
     question: "Can I view my previously uploaded documents?",
     answer:
-      "The clinical workspace includes a document management section where authenticated users can explore their available document records.",
+      "Yes. The clinical workspace includes a document management section where authenticated users can explore their available document records.",
   },
   {
-    question: "Does Clinical NLP support dark mode?",
+    question: "Does CliniQ generate clinical summaries?",
     answer:
-      "Yes. The redesigned interface supports both light and dark themes through the existing theme controls.",
+      "CliniQ includes rule-based clinical summarization to organize supported extracted information into concise summaries. These summaries require appropriate human review.",
+  },
+  {
+    question: "Does CliniQ support EHR integration?",
+    answer:
+      "CliniQ includes a FHIR-based EHR integration demonstration for exploring and importing sample healthcare records. It is intended for academic and demonstration purposes.",
+  },
+  {
+    question: "Does CliniQ support dark mode?",
+    answer:
+      "Yes. CliniQ supports both light and dark themes through its appearance settings and theme controls.",
   },
   {
     question: "Is the interactive demonstration connected to the backend?",
@@ -197,9 +254,9 @@ const faqs = [
       "No. The demonstration on this page uses fictional sample text and predefined entities to illustrate the clinical NLP workflow. It does not upload documents or call the backend.",
   },
   {
-    question: "Does Clinical NLP replace medical professionals?",
+    question: "Does CliniQ replace medical professionals?",
     answer:
-      "No. Clinical NLP is intended to support document analysis and information organization. Extracted information should be reviewed by qualified professionals and should not replace clinical judgment.",
+      "No. CliniQ is an academic document analysis application intended to support information organization. Extracted information should be reviewed by qualified professionals and must not replace clinical judgment.",
   },
 ];
 
@@ -207,6 +264,7 @@ const faqs = [
 
 export default function Features() {
   const reduceMotion = useReducedMotion();
+
   const [activeCategory, setActiveCategory] =
     useState("All Features");
 
@@ -221,7 +279,7 @@ export default function Features() {
 
       {/* ================= HERO SECTION ================= */}
 
-      <section className="relative overflow-hidden bg-gradient-to-br from-slate-950 via-teal-950 to-slate-900 px-6 py-24 text-white sm:py-28 lg:py-32">
+      <section className="relative overflow-hidden bg-gradient-to-br from-slate-950 via-teal-950 to-slate-900 px-6 py-20 text-white sm:py-24 lg:py-28">
 
         <div
           className="pointer-events-none absolute inset-0 opacity-[0.07]"
@@ -261,36 +319,57 @@ export default function Features() {
         />
 
         <motion.div
-          initial={{ opacity: 0, y: reduceMotion ? 0 : 25 }}
+          initial={{
+            opacity: reduceMotion ? 1 : 0,
+            y: reduceMotion ? 0 : 25,
+          }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: reduceMotion ? 0 : 0.6 }}
           className="relative z-10 mx-auto max-w-5xl text-center"
         >
-          <div className="mb-7 inline-flex items-center gap-2 rounded-full border border-teal-300/20 bg-teal-400/10 px-4 py-2 text-xs font-semibold tracking-wide text-teal-200">
-            <Sparkles className="h-4 w-4" />
-            INTELLIGENT HEALTHCARE TECHNOLOGY
-          </div>
+
+          {/* CLINIQ BRANDING */}
+
+          <Link
+            href="/"
+            aria-label="CliniQ homepage"
+            className="mx-auto mb-8 inline-flex items-center gap-4 text-left"
+          >
+            <BrandIcon size="large" priority />
+
+            <div>
+              <p className="text-4xl font-extrabold tracking-tight">
+                Clini<span className="text-teal-300">Q</span>
+              </p>
+
+              <p className="mt-1 text-[11px] font-semibold uppercase tracking-[0.18em] text-teal-100/70">
+                Clinical NLP
+              </p>
+            </div>
+          </Link>
 
           <h1 className="text-4xl font-bold leading-tight tracking-tight sm:text-5xl lg:text-7xl">
             Powerful features for
+
             <span className="mt-3 block bg-gradient-to-r from-teal-300 via-cyan-300 to-emerald-200 bg-clip-text text-transparent">
               Smarter Clinical Workflows.
             </span>
           </h1>
 
-          <p className="mx-auto mt-7 max-w-2xl text-base leading-relaxed text-teal-100/65 sm:text-lg">
-            Discover how natural language processing,
-            structured analytics and intelligent document
-            management can transform the way you explore
-            clinical information.
+          <p className="mx-auto mt-7 max-w-2xl text-base leading-relaxed text-teal-100/70 sm:text-lg">
+            Discover how CliniQ combines natural language processing,
+            structured analytics and intelligent document management
+            to transform the way you explore clinical information.
           </p>
 
           <div className="mt-9 flex flex-wrap items-center justify-center gap-4">
+
             <Link
               href="/signup"
               className="group inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-teal-500 to-cyan-600 px-7 py-4 text-sm font-semibold text-white shadow-xl shadow-teal-500/20 transition-all hover:-translate-y-1 hover:shadow-teal-500/30 motion-reduce:transform-none"
             >
               Get Started
+
               <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" />
             </Link>
 
@@ -299,11 +378,13 @@ export default function Features() {
               className="inline-flex items-center justify-center gap-2 rounded-xl border border-white/20 bg-white/5 px-7 py-4 text-sm font-semibold text-white transition-colors hover:bg-white/10"
             >
               Explore Features
+
               <ChevronDown className="h-4 w-4" />
             </a>
+
           </div>
 
-          <div className="mt-12 flex flex-wrap items-center justify-center gap-x-8 gap-y-4 text-xs text-teal-100/65">
+          <div className="mt-12 flex flex-wrap items-center justify-center gap-x-8 gap-y-4 text-xs text-teal-100/70">
             {[
               { icon: Brain, label: "NLP Powered" },
               { icon: ShieldCheck, label: "Authenticated Access" },
@@ -314,17 +395,21 @@ export default function Features() {
                 className="flex items-center gap-2"
               >
                 <item.icon className="h-4 w-4 text-teal-300" />
+
                 {item.label}
               </div>
             ))}
           </div>
+
         </motion.div>
       </section>
 
       {/* ================= CAPABILITY STRIP ================= */}
 
       <section className="border-b border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
+
         <div className="mx-auto grid max-w-7xl grid-cols-2 gap-6 px-6 py-8 lg:grid-cols-4">
+
           {[
             {
               icon: Brain,
@@ -354,16 +439,19 @@ export default function Features() {
               <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-teal-50 text-teal-600 dark:bg-teal-950 dark:text-teal-400">
                 <item.icon className="h-5 w-5" />
               </div>
+
               <div>
                 <h3 className="text-sm font-semibold">
                   {item.title}
                 </h3>
+
                 <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
                   {item.text}
                 </p>
               </div>
             </div>
           ))}
+
         </div>
       </section>
 
@@ -373,15 +461,17 @@ export default function Features() {
         id="features"
         className="mx-auto max-w-7xl scroll-mt-24 px-6 py-20 lg:py-24"
       >
+
         <SectionHeading
           label="Platform Capabilities"
           title="Everything you need for clinical intelligence"
-          description="Explore the capabilities and integration concepts behind the Clinical NLP platform."
+          description="Explore the intelligent features and clinical information management capabilities of CliniQ."
         />
 
         {/* INTERACTIVE CATEGORY FILTER */}
 
         <div className="mb-10 flex flex-wrap justify-center gap-2">
+
           {categories.map((category) => (
             <button
               key={category}
@@ -397,6 +487,7 @@ export default function Features() {
               {category}
             </button>
           ))}
+
         </div>
 
         <p
@@ -408,9 +499,11 @@ export default function Features() {
 
         <motion.div
           layout={!reduceMotion}
-          className="grid gap-6 md:grid-cols-2 lg:grid-cols-3"
+          className="relative grid gap-6 md:grid-cols-2 lg:grid-cols-3"
         >
+
           <AnimatePresence mode="popLayout">
+
             {filteredFeatures.map((feature) => {
               const Icon = feature.icon;
 
@@ -419,7 +512,7 @@ export default function Features() {
                   layout={!reduceMotion}
                   key={feature.title}
                   initial={{
-                    opacity: 0,
+                    opacity: reduceMotion ? 1 : 0,
                     y: reduceMotion ? 0 : 15,
                   }}
                   animate={{ opacity: 1, y: 0 }}
@@ -432,9 +525,11 @@ export default function Features() {
                   }
                   className="group relative flex flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white p-7 shadow-sm transition-shadow hover:shadow-xl dark:border-slate-800 dark:bg-slate-900"
                 >
+
                   <div className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-teal-500 to-cyan-500 opacity-0 transition-opacity group-hover:opacity-100" />
 
-                  <div className="mb-6 flex items-center justify-between">
+                  <div className="mb-6 flex items-center justify-between gap-3">
+
                     <div
                       className={`flex h-14 w-14 items-center justify-center rounded-2xl border ${feature.background} ${feature.color} ${feature.border}`}
                     >
@@ -444,6 +539,7 @@ export default function Features() {
                     <span className="rounded-full bg-slate-100 px-3 py-1.5 text-[10px] font-semibold text-slate-500 dark:bg-slate-800 dark:text-slate-400">
                       {feature.category}
                     </span>
+
                   </div>
 
                   <h3 className="text-xl font-bold tracking-tight">
@@ -451,7 +547,7 @@ export default function Features() {
                   </h3>
 
                   {feature.status && (
-                    <span className="mt-2 w-fit rounded-md border border-slate-200 px-2 py-1 text-[10px] font-medium text-slate-500 dark:border-slate-700 dark:text-slate-400">
+                    <span className="mt-2 w-fit rounded-md border border-teal-200 bg-teal-50 px-2 py-1 text-[10px] font-medium text-teal-700 dark:border-teal-900 dark:bg-teal-950 dark:text-teal-400">
                       {feature.status}
                     </span>
                   )}
@@ -461,20 +557,26 @@ export default function Features() {
                   </p>
 
                   <div className="mt-6 space-y-3 border-t border-slate-100 pt-5 dark:border-slate-800">
+
                     {feature.points.map((point) => (
                       <div
                         key={point}
                         className="flex items-center gap-2.5 text-xs text-slate-600 dark:text-slate-300"
                       >
                         <CheckCircle2 className="h-4 w-4 shrink-0 text-teal-500" />
+
                         {point}
                       </div>
                     ))}
+
                   </div>
+
                 </motion.article>
               );
             })}
+
           </AnimatePresence>
+
         </motion.div>
       </section>
 
@@ -484,59 +586,74 @@ export default function Features() {
         id="demo"
         className="scroll-mt-24 border-y border-slate-200 bg-white px-6 py-20 dark:border-slate-800 dark:bg-slate-900/50 lg:py-24"
       >
+
         <div className="mx-auto max-w-7xl">
+
           <SectionHeading
             label="Interactive Experience"
-            title="See clinical intelligence in action"
-            description="Explore a sample clinical document and discover how unstructured information can be organized into medical entities."
+            title="See CliniQ in action"
+            description="Explore a fictional clinical document and discover how unstructured information can be organized into clinical entities."
           />
 
           <ClinicalDemo />
+
         </div>
       </section>
 
       {/* ================= WORKFLOW SECTION ================= */}
 
       <section className="mx-auto max-w-7xl px-6 py-20 lg:py-24">
+
         <SectionHeading
           label="How It Works"
           title="From documents to meaningful insights"
-          description="Explore the four stages of the clinical document analysis workflow."
+          description="Explore the four stages of the CliniQ clinical document analysis workflow."
         />
 
         <WorkflowPreview />
+
       </section>
 
       {/* ================= SECURITY SECTION ================= */}
 
       <section className="border-y border-slate-200 bg-white px-6 py-20 dark:border-slate-800 dark:bg-slate-900/50">
+
         <div className="mx-auto grid max-w-7xl items-center gap-12 lg:grid-cols-2">
 
           <motion.div
-            initial={{ opacity: 0, x: reduceMotion ? 0 : -20 }}
+            initial={{
+              opacity: reduceMotion ? 1 : 0,
+              x: reduceMotion ? 0 : -20,
+            }}
             whileInView={{ opacity: 1, x: 0 }}
             viewport={{ once: true }}
             transition={{ duration: reduceMotion ? 0 : 0.5 }}
           >
+
             <div className="mb-5 inline-flex items-center gap-2 rounded-full bg-teal-50 px-4 py-2 text-xs font-semibold text-teal-600 dark:bg-teal-950 dark:text-teal-400">
+
               <ShieldCheck className="h-4 w-4" />
+
               Account & Workspace Security
+
             </div>
 
             <h2 className="text-3xl font-bold tracking-tight sm:text-4xl">
               Your clinical workspace.
+
               <span className="mt-2 block text-teal-600 dark:text-teal-400">
                 Designed for authenticated access.
               </span>
             </h2>
 
             <p className="mt-5 text-sm leading-relaxed text-slate-500 dark:text-slate-400 sm:text-base">
-              Clinical NLP includes account authentication,
+              CliniQ includes account authentication,
               protected workspace navigation and password
               recovery features to support account-based access.
             </p>
 
             <div className="mt-7 space-y-4">
+
               {[
                 "Authenticated user accounts",
                 "Dedicated password recovery workflow",
@@ -547,10 +664,12 @@ export default function Features() {
                   key={item}
                   className="flex items-center gap-3 text-sm text-slate-600 dark:text-slate-300"
                 >
-                  <CheckCircle2 className="h-5 w-5 text-teal-500" />
+                  <CheckCircle2 className="h-5 w-5 shrink-0 text-teal-500" />
+
                   {item}
                 </div>
               ))}
+
             </div>
 
             <Link
@@ -558,24 +677,30 @@ export default function Features() {
               className="group mt-8 inline-flex items-center gap-2 rounded-xl bg-teal-600 px-6 py-3.5 text-sm font-semibold text-white transition-colors hover:bg-teal-700"
             >
               Explore Security
+
               <ArrowUpRight className="h-4 w-4 transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5" />
+
             </Link>
+
           </motion.div>
 
           <SecurityPreview />
+
         </div>
       </section>
 
       {/* ================= TECHNOLOGY SECTION ================= */}
 
       <section className="mx-auto max-w-7xl px-6 py-20">
+
         <SectionHeading
           label="Technology"
           title="Built with modern technologies"
-          description="A combination of frontend, backend and natural language processing technologies."
+          description="The frontend, backend and natural language processing technologies powering CliniQ."
         />
 
         <div className="grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-6">
+
           {[
             { name: "Next.js", type: "Frontend", icon: Layers },
             { name: "React", type: "User Interface", icon: Workflow },
@@ -584,44 +709,57 @@ export default function Features() {
             { name: "spaCy", type: "NLP Engine", icon: ScanLine },
             { name: "MySQL", type: "Database", icon: Database },
           ].map((tech) => (
+
             <motion.div
               key={tech.name}
               whileHover={
                 reduceMotion ? undefined : { y: -4 }
               }
-              className="rounded-2xl border border-slate-200 bg-white p-5 text-center shadow-sm dark:border-slate-800 dark:bg-slate-900"
+              className="rounded-2xl border border-slate-200 bg-white p-5 text-center shadow-sm transition-shadow hover:shadow-lg dark:border-slate-800 dark:bg-slate-900"
             >
+
               <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-xl bg-teal-50 text-teal-600 dark:bg-teal-950 dark:text-teal-400">
+
                 <tech.icon className="h-6 w-6" />
+
               </div>
+
               <h3 className="text-sm font-bold">
                 {tech.name}
               </h3>
+
               <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
                 {tech.type}
               </p>
+
             </motion.div>
+
           ))}
+
         </div>
       </section>
 
       {/* ================= FAQ SECTION ================= */}
 
       <section className="border-t border-slate-200 bg-white px-6 py-20 dark:border-slate-800 dark:bg-slate-900/50">
+
         <div className="mx-auto max-w-3xl">
+
           <SectionHeading
             label="Frequently Asked Questions"
-            title="Have questions about our features?"
-            description="Learn more about the Clinical NLP platform and its capabilities."
+            title="Have questions about CliniQ?"
+            description="Learn more about the platform and its clinical document analysis capabilities."
           />
 
           <FAQSection />
+
         </div>
       </section>
 
       {/* ================= CTA SECTION ================= */}
 
       <section className="px-6 py-16 lg:py-20">
+
         <div className="relative mx-auto max-w-7xl overflow-hidden rounded-3xl bg-gradient-to-br from-slate-950 via-teal-950 to-teal-700 px-6 py-16 text-center text-white sm:px-12">
 
           <div className="pointer-events-none absolute -right-20 -top-20 h-72 w-72 rounded-full bg-cyan-400/15 blur-[80px]" />
@@ -629,8 +767,34 @@ export default function Features() {
           <div className="pointer-events-none absolute -bottom-20 -left-20 h-72 w-72 rounded-full bg-teal-400/15 blur-[80px]" />
 
           <div className="relative z-10">
-            <div className="mx-auto mb-6 flex h-16 w-16 items-center justify-center rounded-2xl border border-white/20 bg-white/10">
-              <Stethoscope className="h-8 w-8 text-teal-200" />
+
+            {/* CLINIQ LOGO */}
+
+            <div className="mb-8 flex flex-col items-center">
+
+              <motion.div
+                animate={
+                  reduceMotion
+                    ? undefined
+                    : { y: [0, -5, 0] }
+                }
+                transition={{
+                  duration: 4,
+                  repeat: Infinity,
+                  ease: "easeInOut",
+                }}
+              >
+                <BrandIcon size="large" />
+              </motion.div>
+
+              <p className="mt-4 text-3xl font-extrabold tracking-tight">
+                Clini<span className="text-teal-300">Q</span>
+              </p>
+
+              <p className="mt-1 text-[10px] font-semibold uppercase tracking-[0.2em] text-teal-100/70">
+                Clinical NLP
+              </p>
+
             </div>
 
             <h2 className="text-3xl font-bold tracking-tight sm:text-4xl lg:text-5xl">
@@ -639,32 +803,42 @@ export default function Features() {
 
             <p className="mx-auto mt-5 max-w-xl text-sm leading-relaxed text-teal-100/70 sm:text-base">
               Discover your intelligent clinical workspace
-              and explore the possibilities of NLP-driven
-              healthcare document analysis.
+              with CliniQ and explore the possibilities of
+              NLP-driven healthcare document analysis.
             </p>
 
             <div className="mt-8 flex flex-wrap justify-center gap-4">
+
               <Link
                 href="/signup"
                 className="group inline-flex items-center gap-2 rounded-xl bg-white px-7 py-4 text-sm font-bold text-teal-800 transition-colors hover:bg-teal-50"
               >
+
                 Create Your Account
+
                 <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" />
+
               </Link>
 
               <Link
                 href="/docs"
                 className="inline-flex items-center gap-2 rounded-xl border border-white/25 bg-white/5 px-7 py-4 text-sm font-semibold text-white transition-colors hover:bg-white/10"
               >
+
                 <BookOpen className="h-4 w-4" />
+
                 Documentation
+
               </Link>
+
             </div>
+
           </div>
         </div>
       </section>
 
       <PageFooter />
+
     </main>
   );
 }
@@ -684,15 +858,22 @@ function SectionHeading({
 
   return (
     <motion.div
-      initial={{ opacity: 0, y: reduceMotion ? 0 : 15 }}
+      initial={{
+        opacity: reduceMotion ? 1 : 0,
+        y: reduceMotion ? 0 : 15,
+      }}
       whileInView={{ opacity: 1, y: 0 }}
       viewport={{ once: true }}
       transition={{ duration: reduceMotion ? 0 : 0.5 }}
       className="mx-auto mb-12 max-w-3xl text-center"
     >
+
       <div className="mb-4 inline-flex items-center gap-2 rounded-full border border-teal-100 bg-teal-50 px-4 py-2 text-xs font-semibold text-teal-600 dark:border-teal-900 dark:bg-teal-950 dark:text-teal-400">
+
         <Sparkles className="h-3.5 w-3.5" />
+
         {label}
+
       </div>
 
       <h2 className="text-3xl font-bold tracking-tight sm:text-4xl">
@@ -702,6 +883,7 @@ function SectionHeading({
       <p className="mx-auto mt-4 max-w-2xl text-sm leading-relaxed text-slate-500 dark:text-slate-400 sm:text-base">
         {description}
       </p>
+
     </motion.div>
   );
 }
@@ -742,10 +924,13 @@ const sampleDocuments = [
 const entityStyles: Record<string, string> = {
   Symptom:
     "bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-300",
+
   Medication:
     "bg-teal-100 text-teal-700 dark:bg-teal-950 dark:text-teal-300",
+
   Duration:
     "bg-blue-100 text-blue-700 dark:bg-blue-950 dark:text-blue-300",
+
   Date:
     "bg-violet-100 text-violet-700 dark:bg-violet-950 dark:text-violet-300",
 };
@@ -796,6 +981,8 @@ function ClinicalDemo() {
     setFilter("All");
   };
 
+  /* SAFE ENTITY HIGHLIGHTING */
+
   const renderHighlightedText = () => {
     if (!extracted) return sample.text;
 
@@ -817,7 +1004,11 @@ function ClinicalDemo() {
       return entity ? (
         <span
           key={index}
-          className={`rounded px-1 py-0.5 font-medium ${entityStyles[entity.type]}`}
+          className={`rounded px-1 py-0.5 font-medium ${entityStyles[entity.type]} ${
+            filter !== "All" && entity.type !== filter
+              ? "opacity-40"
+              : ""
+          }`}
         >
           {part}
         </span>
@@ -833,30 +1024,43 @@ function ClinicalDemo() {
       {/* DEMO HEADER */}
 
       <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-200 bg-white px-6 py-5 dark:border-slate-800 dark:bg-slate-900">
+
         <div className="flex items-center gap-3">
-          <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-gradient-to-br from-teal-500 to-cyan-600 text-white">
-            <Brain className="h-6 w-6" />
-          </div>
+
+          <BrandIcon size="medium" />
 
           <div>
-            <h3 className="text-sm font-bold">
-              Clinical NLP Playground
+
+            <h3 className="text-base font-bold">
+              Clini
+              <span className="text-teal-600 dark:text-teal-400">
+                Q
+              </span>
+              {" "}Playground
             </h3>
+
             <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-              Interactive sample demonstration
+              Interactive clinical NLP demonstration
             </p>
+
           </div>
+
         </div>
 
         <span className="flex items-center gap-2 rounded-full bg-teal-50 px-3 py-1.5 text-[10px] font-semibold text-teal-600 dark:bg-teal-950 dark:text-teal-400">
+
           <span className="h-2 w-2 rounded-full bg-teal-500" />
+
           Demo Mode
+
         </span>
+
       </div>
 
       {/* SAMPLE SELECTOR */}
 
       <div className="flex flex-wrap gap-2 border-b border-slate-200 px-6 py-4 dark:border-slate-800">
+
         {sampleDocuments.map((document, index) => (
           <button
             key={document.name}
@@ -872,35 +1076,40 @@ function ClinicalDemo() {
             {document.name}
           </button>
         ))}
+
       </div>
 
-      <div className="grid gap-6 p-6 lg:grid-cols-2">
+      <div className="grid gap-6 p-4 sm:p-6 lg:grid-cols-2">
 
         {/* DOCUMENT PANEL */}
 
         <div className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
+
           <div className="mb-5 flex items-center gap-2">
+
             <FileText className="h-5 w-5 text-teal-500" />
+
             <h4 className="text-sm font-semibold">
               Clinical Document
             </h4>
+
           </div>
 
           <div className="relative min-h-[180px] overflow-hidden rounded-xl border border-slate-200 bg-slate-50 p-5 dark:border-slate-800 dark:bg-slate-950">
+
             <p className="text-sm leading-8 text-slate-600 dark:text-slate-300">
               {renderHighlightedText()}
             </p>
 
-            {processing && (
+            {processing && !reduceMotion && (
               <motion.div
                 initial={{ top: "0%" }}
-                animate={{
-                  top: reduceMotion ? "0%" : "100%",
-                }}
+                animate={{ top: "100%" }}
                 transition={{ duration: 1.2 }}
                 className="pointer-events-none absolute inset-x-0 h-1 bg-teal-400 shadow-[0_0_20px_#14b8a6]"
               />
             )}
+
           </div>
 
           <button
@@ -911,34 +1120,48 @@ function ClinicalDemo() {
             }
             className="mt-5 flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-teal-600 to-cyan-600 px-5 py-3.5 text-sm font-semibold text-white shadow-lg shadow-teal-500/15 transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60"
           >
+
             {processing ? (
               <>
-                <Loader2 className="h-4 w-4 animate-spin" />
+                <Loader2 className="h-4 w-4 motion-safe:animate-spin" />
+
                 Analyzing sample...
               </>
             ) : extracted ? (
               <>
                 <RefreshCw className="h-4 w-4" />
+
                 Reset Demo
               </>
             ) : (
               <>
                 <ScanLine className="h-4 w-4" />
+
                 Extract Sample Entities
               </>
             )}
+
           </button>
+
         </div>
 
         {/* EXTRACTED ENTITIES PANEL */}
 
-        <div className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
-          <div className="mb-5 flex items-center justify-between">
+        <div
+          aria-busy={processing}
+          className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900"
+        >
+
+          <div className="mb-5 flex flex-wrap items-center justify-between gap-2">
+
             <div className="flex items-center gap-2">
+
               <Layers className="h-5 w-5 text-teal-500" />
+
               <h4 className="text-sm font-semibold">
                 Extracted Entities
               </h4>
+
             </div>
 
             {extracted && (
@@ -946,23 +1169,30 @@ function ClinicalDemo() {
                 {sample.entities.length} entities
               </span>
             )}
+
           </div>
 
           <AnimatePresence mode="wait">
+
             {!extracted ? (
+
               <motion.div
                 key="empty"
                 initial={{ opacity: 0 }}
                 animate={{ opacity: 1 }}
                 exit={{ opacity: 0 }}
+                transition={{ duration: reduceMotion ? 0 : 0.2 }}
                 className="flex min-h-[240px] flex-col items-center justify-center text-center"
               >
+
                 <div className="mb-4 flex h-16 w-16 items-center justify-center rounded-2xl bg-slate-100 text-slate-400 dark:bg-slate-800">
+
                   {processing ? (
-                    <Loader2 className="h-7 w-7 animate-spin text-teal-500" />
+                    <Loader2 className="h-7 w-7 text-teal-500 motion-safe:animate-spin" />
                   ) : (
                     <ScanLine className="h-7 w-7" />
                   )}
+
                 </div>
 
                 <h5 className="text-sm font-semibold">
@@ -976,14 +1206,22 @@ function ClinicalDemo() {
                     ? "Preparing the sample entity results."
                     : "Click the extraction button to explore the predefined sample entities."}
                 </p>
+
               </motion.div>
+
             ) : (
+
               <motion.div
                 key="results"
-                initial={{ opacity: 0, y: reduceMotion ? 0 : 10 }}
+                initial={{
+                  opacity: reduceMotion ? 1 : 0,
+                  y: reduceMotion ? 0 : 10,
+                }}
                 animate={{ opacity: 1, y: 0 }}
               >
+
                 <div className="mb-4 flex flex-wrap gap-2">
+
                   {entityCategories.map((category) => (
                     <button
                       key={category}
@@ -999,14 +1237,17 @@ function ClinicalDemo() {
                       {category}
                     </button>
                   ))}
+
                 </div>
 
                 <div className="space-y-3">
+
                   {visibleEntities.map((entity, index) => (
+
                     <motion.div
                       key={`${entity.text}-${index}`}
                       initial={{
-                        opacity: 0,
+                        opacity: reduceMotion ? 1 : 0,
                         x: reduceMotion ? 0 : 10,
                       }}
                       animate={{ opacity: 1, x: 0 }}
@@ -1015,11 +1256,15 @@ function ClinicalDemo() {
                       }}
                       className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3.5 dark:border-slate-800 dark:bg-slate-950"
                     >
+
                       <div className="flex items-center gap-2">
-                        <CheckCircle2 className="h-4 w-4 text-teal-500" />
-                        <span className="text-sm font-medium capitalize">
+
+                        <CheckCircle2 className="h-4 w-4 shrink-0 text-teal-500" />
+
+                        <span className="text-sm font-medium">
                           {entity.text}
                         </span>
+
                       </div>
 
                       <span
@@ -1027,26 +1272,37 @@ function ClinicalDemo() {
                       >
                         {entity.type}
                       </span>
+
                     </motion.div>
+
                   ))}
+
                 </div>
 
                 <div
                   role="status"
                   className="mt-5 flex items-center gap-2 rounded-xl bg-teal-50 p-3 text-xs text-teal-700 dark:bg-teal-950/50 dark:text-teal-400"
                 >
+
                   <CheckCircle2 className="h-4 w-4 shrink-0" />
+
                   Sample extraction completed.
+
                 </div>
+
               </motion.div>
+
             )}
+
           </AnimatePresence>
+
         </div>
       </div>
 
       <div className="border-t border-slate-200 px-6 py-4 text-center text-xs text-slate-500 dark:border-slate-800 dark:text-slate-400">
         Fictional sample data · Frontend demonstration only · No backend requests
       </div>
+
     </div>
   );
 }
@@ -1055,6 +1311,7 @@ function ClinicalDemo() {
 
 function WorkflowPreview() {
   const reduceMotion = useReducedMotion();
+
   const [activeStep, setActiveStep] = useState(0);
 
   const currentStep = workflowSteps[activeStep];
@@ -1062,7 +1319,9 @@ function WorkflowPreview() {
 
   return (
     <div>
+
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+
         {workflowSteps.map((step, index) => {
           const Icon = step.icon;
 
@@ -1072,12 +1331,13 @@ function WorkflowPreview() {
               type="button"
               onClick={() => setActiveStep(index)}
               aria-pressed={activeStep === index}
-              className={`relative rounded-2xl border p-6 text-left transition-all ${
+              className={`relative rounded-2xl border p-5 text-left transition-all sm:p-6 ${
                 activeStep === index
                   ? "border-teal-400 bg-teal-50 shadow-lg shadow-teal-500/10 dark:border-teal-700 dark:bg-teal-950/50"
                   : "border-slate-200 bg-white hover:border-teal-300 dark:border-slate-800 dark:bg-slate-900"
               }`}
             >
+
               <span className="absolute right-4 top-4 text-xs font-bold text-slate-400">
                 0{index + 1}
               </span>
@@ -1089,7 +1349,9 @@ function WorkflowPreview() {
                     : "bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400"
                 }`}
               >
+
                 <Icon className="h-6 w-6" />
+
               </div>
 
               <h3 className="text-sm font-bold">
@@ -1099,14 +1361,17 @@ function WorkflowPreview() {
               <p className="mt-2 text-xs leading-relaxed text-slate-500 dark:text-slate-400">
                 {step.description}
               </p>
+
             </button>
           );
         })}
+
       </div>
 
       <div className="mt-6 overflow-hidden rounded-2xl border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-slate-900 sm:p-8">
 
         <div className="mb-6 grid grid-cols-4 gap-2">
+
           {workflowSteps.map((step, index) => (
             <div
               key={step.title}
@@ -1117,24 +1382,33 @@ function WorkflowPreview() {
               }`}
             />
           ))}
+
         </div>
 
         <AnimatePresence mode="wait">
+
           <motion.div
             key={activeStep}
-            initial={{ opacity: 0, x: reduceMotion ? 0 : 15 }}
+            initial={{
+              opacity: reduceMotion ? 1 : 0,
+              x: reduceMotion ? 0 : 15,
+            }}
             animate={{ opacity: 1, x: 0 }}
             exit={{ opacity: 0 }}
             transition={{ duration: reduceMotion ? 0 : 0.2 }}
             className="flex flex-wrap items-center gap-5"
           >
+
             <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl bg-teal-50 text-teal-600 dark:bg-teal-950 dark:text-teal-400">
+
               <ActiveIcon className="h-8 w-8" />
+
             </div>
 
             <div className="min-w-[180px] flex-1">
+
               <p className="mb-1 text-xs font-semibold text-teal-600 dark:text-teal-400">
-                STEP {activeStep + 1} OF 4
+                STEP {activeStep + 1} OF {workflowSteps.length}
               </p>
 
               <h3 className="text-xl font-bold">
@@ -1144,20 +1418,32 @@ function WorkflowPreview() {
               <p className="mt-2 text-sm text-slate-500 dark:text-slate-400">
                 {currentStep.description}
               </p>
+
             </div>
 
             <button
               type="button"
               onClick={() =>
-                setActiveStep((previous) => (previous + 1) % 4)
+                setActiveStep(
+                  (previous) =>
+                    (previous + 1) % workflowSteps.length
+                )
               }
               className="inline-flex items-center gap-2 rounded-xl bg-teal-600 px-5 py-3 text-xs font-semibold text-white transition-colors hover:bg-teal-700"
             >
-              {activeStep === 3 ? "Restart Workflow" : "Next Step"}
+
+              {activeStep === workflowSteps.length - 1
+                ? "Restart Workflow"
+                : "Next Step"}
+
               <ArrowRight className="h-4 w-4" />
+
             </button>
+
           </motion.div>
+
         </AnimatePresence>
+
       </div>
     </div>
   );
@@ -1173,7 +1459,31 @@ function SecurityPreview() {
 
       <div className="pointer-events-none absolute -right-20 -top-20 h-72 w-72 rounded-full bg-cyan-400/15 blur-[90px]" />
 
-      <div className="relative mx-auto flex h-52 items-center justify-center">
+      {/* SECURITY CARD BRANDING */}
+
+      <div className="relative flex items-center gap-3">
+
+        <BrandIcon size="medium" />
+
+        <div>
+
+          <h3 className="text-lg font-bold tracking-tight">
+            Clini<span className="text-teal-300">Q</span>
+          </h3>
+
+          <p className="mt-1 text-[10px] font-medium uppercase tracking-widest text-teal-100/60">
+            Account Protection
+          </p>
+
+        </div>
+
+      </div>
+
+      <div
+        aria-hidden="true"
+        className="relative mx-auto flex h-52 items-center justify-center"
+      >
+
         <motion.div
           className="absolute h-48 w-48 rounded-full border border-dashed border-teal-300/30"
           animate={reduceMotion ? undefined : { rotate: 360 }}
@@ -1197,35 +1507,48 @@ function SecurityPreview() {
             ease: "easeInOut",
           }}
         >
+
           <ShieldCheck className="h-16 w-16 text-teal-200" />
 
           <div className="absolute -bottom-2 -right-2 flex h-10 w-10 items-center justify-center rounded-xl bg-teal-600 shadow-lg">
+
             <Lock className="h-5 w-5" />
+
           </div>
+
         </motion.div>
+
       </div>
 
       <div className="relative space-y-3">
+
         {[
           { icon: Lock, title: "Account Authentication" },
           { icon: ShieldCheck, title: "Workspace Access" },
           { icon: RefreshCw, title: "Password Recovery" },
         ].map((item) => (
+
           <div
             key={item.title}
             className="flex items-center gap-3 rounded-xl border border-white/10 bg-white/5 p-4"
           >
-            <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-teal-400/15 text-teal-300">
+
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-teal-400/15 text-teal-300">
+
               <item.icon className="h-5 w-5" />
+
             </div>
 
             <span className="flex-1 text-sm font-medium">
               {item.title}
             </span>
 
-            <CheckCircle2 className="h-5 w-5 text-teal-300" />
+            <CheckCircle2 className="h-5 w-5 shrink-0 text-teal-300" />
+
           </div>
+
         ))}
+
       </div>
     </div>
   );
@@ -1235,11 +1558,15 @@ function SecurityPreview() {
 
 function FAQSection() {
   const reduceMotion = useReducedMotion();
-  const [openIndex, setOpenIndex] = useState<number | null>(0);
+
+  const [openIndex, setOpenIndex] =
+    useState<number | null>(0);
 
   return (
     <div className="space-y-3">
+
       {faqs.map((faq, index) => (
+
         <div
           key={faq.question}
           className={`overflow-hidden rounded-2xl border transition-colors ${
@@ -1248,15 +1575,19 @@ function FAQSection() {
               : "border-slate-200 bg-slate-50 dark:border-slate-800 dark:bg-slate-950"
           }`}
         >
+
           <button
             type="button"
             aria-expanded={openIndex === index}
             aria-controls={`feature-faq-${index}`}
             onClick={() =>
-              setOpenIndex(openIndex === index ? null : index)
+              setOpenIndex((previous) =>
+                previous === index ? null : index
+              )
             }
             className="flex w-full items-center justify-between gap-4 p-5 text-left text-sm font-semibold sm:text-base"
           >
+
             {faq.question}
 
             <ChevronDown
@@ -1264,28 +1595,41 @@ function FAQSection() {
                 openIndex === index ? "rotate-180" : ""
               }`}
             />
+
           </button>
 
-          <AnimatePresence initial={false}>
-            {openIndex === index && (
-              <motion.div
-                id={`feature-faq-${index}`}
-                initial={{ height: 0, opacity: 0 }}
-                animate={{ height: "auto", opacity: 1 }}
-                exit={{ height: 0, opacity: 0 }}
-                transition={{
-                  duration: reduceMotion ? 0 : 0.25,
-                }}
-                className="overflow-hidden"
-              >
-                <p className="px-5 pb-5 text-sm leading-relaxed text-slate-500 dark:text-slate-400">
-                  {faq.answer}
-                </p>
-              </motion.div>
-            )}
-          </AnimatePresence>
+          <div id={`feature-faq-${index}`}>
+
+            <AnimatePresence initial={false}>
+
+              {openIndex === index && (
+
+                <motion.div
+                  initial={{ height: 0, opacity: 0 }}
+                  animate={{ height: "auto", opacity: 1 }}
+                  exit={{ height: 0, opacity: 0 }}
+                  transition={{
+                    duration: reduceMotion ? 0 : 0.25,
+                  }}
+                  className="overflow-hidden"
+                >
+
+                  <p className="px-5 pb-5 text-sm leading-relaxed text-slate-500 dark:text-slate-400">
+                    {faq.answer}
+                  </p>
+
+                </motion.div>
+
+              )}
+
+            </AnimatePresence>
+
+          </div>
+
         </div>
+
       ))}
+
     </div>
   );
 }
@@ -1293,6 +1637,7 @@ function FAQSection() {
 /* ================= PAGE FOOTER ================= */
 
 function PageFooter() {
+
   const footerGroups = [
     {
       title: "Product",
@@ -1323,46 +1668,68 @@ function PageFooter() {
 
   return (
     <footer className="border-t border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-950">
+
       <div className="mx-auto max-w-7xl px-6 py-12">
+
         <div className="grid gap-10 sm:grid-cols-2 lg:grid-cols-5">
 
+          {/* CLINIQ FOOTER BRAND */}
+
           <div className="lg:col-span-2">
+
             <Link
               href="/"
-              className="flex w-fit items-center gap-3"
+              aria-label="CliniQ homepage"
+              className="group flex w-fit items-center gap-3"
             >
-              <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-gradient-to-br from-teal-500 to-cyan-600 text-white">
-                <Stethoscope className="h-6 w-6" />
+
+              <div className="transition-transform duration-300 group-hover:scale-105 motion-reduce:transform-none">
+
+                <BrandIcon size="medium" />
+
               </div>
 
               <div>
-                <h3 className="text-lg font-bold">
-                  Clinical{" "}
+
+                <h3 className="text-xl font-extrabold leading-none tracking-tight text-slate-900 dark:text-white">
+
+                  Clini
                   <span className="text-teal-600 dark:text-teal-400">
-                    NLP
+                    Q
                   </span>
+
                 </h3>
-                <p className="text-[10px] text-slate-500 dark:text-slate-400">
-                  Healthcare Intelligence
+
+                <p className="mt-1.5 text-[10px] font-semibold uppercase tracking-[0.18em] text-slate-500 dark:text-slate-400">
+                  Clinical NLP
                 </p>
+
               </div>
+
             </Link>
 
             <p className="mt-5 max-w-xs text-sm leading-relaxed text-slate-500 dark:text-slate-400">
               Transforming clinical documentation into
               structured information through natural
-              language processing.
+              language processing and intelligent analytics.
             </p>
+
           </div>
 
+          {/* FOOTER LINKS */}
+
           {footerGroups.map((group) => (
+
             <div key={group.title}>
+
               <h4 className="mb-4 text-sm font-bold">
                 {group.title}
               </h4>
 
               <div className="space-y-3">
+
                 {group.links.map((link) => (
+
                   <Link
                     key={link.href}
                     href={link.href}
@@ -1370,23 +1737,36 @@ function PageFooter() {
                   >
                     {link.label}
                   </Link>
+
                 ))}
+
               </div>
+
             </div>
+
           ))}
+
         </div>
 
+        {/* FOOTER BOTTOM */}
+
         <div className="mt-10 flex flex-wrap items-center justify-between gap-4 border-t border-slate-200 pt-6 text-xs text-slate-500 dark:border-slate-800 dark:text-slate-400">
+
           <p>
-            © {new Date().getFullYear()} Clinical NLP.
+            © {new Date().getFullYear()} CliniQ.
             All rights reserved.
           </p>
 
           <div className="flex items-center gap-2">
+
             <Activity className="h-4 w-4 text-teal-500" />
+
             Healthcare Intelligence Platform
+
           </div>
+
         </div>
+
       </div>
     </footer>
   );
