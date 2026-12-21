@@ -1,9 +1,16 @@
 
 "use client";
 
-import { useEffect, useState, type FormEvent } from "react";
+import {
+  useEffect,
+  useState,
+  type FormEvent,
+  type ReactNode,
+} from "react";
+
 import { useRouter } from "next/navigation";
 import Link from "next/link";
+import Image from "next/image";
 import { signIn } from "next-auth/react";
 import { useAuth } from "@/context/AuthContext";
 
@@ -14,7 +21,6 @@ import {
 } from "framer-motion";
 
 import {
-  Stethoscope,
   Mail,
   Lock,
   Eye,
@@ -118,7 +124,9 @@ export default function LoginPage() {
 
   /* ================= EMAIL LOGIN ================= */
 
-  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
+  const handleSubmit = async (
+    event: FormEvent<HTMLFormElement>
+  ) => {
     event.preventDefault();
 
     if (busy) return;
@@ -227,30 +235,13 @@ export default function LoginPage() {
 
         <div className="pointer-events-none absolute -right-24 top-1/3 h-[400px] w-[400px] rounded-full border border-white/5" />
 
-        {/* ================= BRAND LOGO ================= */}
+        {/* ================= CLINIQ BRAND LOGO ================= */}
 
-        <Link
-          href="/"
-          className="group relative z-10 flex w-fit items-center gap-3"
-        >
-          <div className="relative flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-to-br from-teal-400 to-cyan-600 shadow-xl shadow-teal-500/20 transition-transform group-hover:scale-105">
+        <div className="relative z-10">
 
-            <Stethoscope className="h-7 w-7" />
+          <BrandLogo darkPanel />
 
-            <span className="absolute -right-1 -top-1 h-3 w-3 rounded-full border-2 border-teal-950 bg-emerald-400" />
-
-          </div>
-
-          <div>
-            <h1 className="text-xl font-bold tracking-tight">
-              Clinical <span className="text-teal-300">NLP</span>
-            </h1>
-
-            <p className="text-[11px] text-teal-100/60">
-              Healthcare Intelligence
-            </p>
-          </div>
-        </Link>
+        </div>
 
         {/* ================= MAIN BRAND CONTENT ================= */}
 
@@ -263,29 +254,21 @@ export default function LoginPage() {
             opacity: 1,
             x: 0,
           }}
-          transition={{ duration: 0.6 }}
+          transition={{
+            duration: reduceMotion ? 0 : 0.6,
+          }}
           className="relative z-10 mx-auto w-full max-w-xl py-10"
         >
-
-          {/* AI BADGE */}
-
-          <div className="mb-6 inline-flex items-center gap-2 rounded-full border border-teal-300/20 bg-teal-400/10 px-4 py-2 text-xs font-medium text-teal-200">
-
-            <Sparkles className="h-4 w-4" />
-
-            AI-Powered Clinical Intelligence
-
-          </div>
 
           {/* HEADING */}
 
           <h2 className="text-4xl font-bold leading-tight tracking-tight xl:text-5xl">
 
-            Healthcare meets
+            Transform clinical data into
 
             <span className="mt-2 block bg-gradient-to-r from-teal-300 via-cyan-300 to-emerald-200 bg-clip-text text-transparent">
 
-              Artificial Intelligence.
+              meaningful insights.
 
             </span>
 
@@ -293,8 +276,9 @@ export default function LoginPage() {
 
           <p className="mt-5 max-w-lg text-sm leading-relaxed text-teal-100/70 xl:text-base">
 
-            Transform clinical documents into meaningful insights
-            with intelligent natural language processing.
+            CliniQ brings clinical entity extraction,
+            intelligent summaries, healthcare analytics and
+            EHR integration together in one workspace.
 
           </p>
 
@@ -308,8 +292,8 @@ export default function LoginPage() {
 
             <FeatureItem
               icon={<Brain className="h-5 w-5" />}
-              title="AI Extraction"
-              description="Intelligent NLP"
+              title="Entity Extraction"
+              description="Clinical NLP"
             />
 
             <FeatureItem
@@ -319,9 +303,9 @@ export default function LoginPage() {
             />
 
             <FeatureItem
-              icon={<ShieldCheck className="h-5 w-5" />}
-              title="Workspace"
-              description="Authenticated access"
+              icon={<Sparkles className="h-5 w-5" />}
+              title="Clinical Summaries"
+              description="Structured information"
             />
 
           </div>
@@ -330,11 +314,11 @@ export default function LoginPage() {
 
         {/* ================= BRAND FOOTER ================= */}
 
-        <div className="relative z-10 flex items-center justify-between border-t border-white/10 pt-5">
+        <div className="relative z-10 flex flex-wrap items-center justify-between gap-3 border-t border-white/10 pt-5">
 
           <p className="text-xs text-teal-100/50">
 
-            © {new Date().getFullYear()} Clinical NLP
+            © {new Date().getFullYear()} CliniQ
 
           </p>
 
@@ -342,7 +326,7 @@ export default function LoginPage() {
 
             <Activity className="h-4 w-4" />
 
-            Healthcare AI Platform
+            Healthcare Intelligence Platform
 
           </div>
 
@@ -375,11 +359,15 @@ export default function LoginPage() {
 
           </Link>
 
+          {/* THEME BUTTON */}
+
           <button
             type="button"
             onClick={toggleTheme}
             disabled={!mounted}
-            title={darkMode ? "Light mode" : "Dark mode"}
+            title={
+              darkMode ? "Light mode" : "Dark mode"
+            }
             aria-label={
               darkMode
                 ? "Switch to light mode"
@@ -424,12 +412,16 @@ export default function LoginPage() {
         </header>
 
         {themeError && (
+
           <p
             role="status"
             className="relative z-10 px-6 text-center text-xs text-amber-600 dark:text-amber-400"
           >
+
             {themeError}
+
           </p>
+
         )}
 
         {/* ================= LOGIN FORM CONTAINER ================= */}
@@ -451,39 +443,13 @@ export default function LoginPage() {
             className="w-full max-w-md"
           >
 
-            {/* ================= MOBILE BRANDING ================= */}
+            {/* ================= MOBILE CLINIQ BRANDING ================= */}
 
-            <Link
-              href="/"
-              className="mb-8 flex w-fit items-center gap-3 lg:hidden"
-            >
+            <div className="mb-8 lg:hidden">
 
-              <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-gradient-to-br from-teal-500 to-cyan-600 text-white shadow-lg shadow-teal-500/20">
+              <BrandLogo />
 
-                <Stethoscope className="h-6 w-6" />
-
-              </div>
-
-              <div>
-
-                <h2 className="text-lg font-bold tracking-tight">
-
-                  Clinical
-                  <span className="text-teal-600 dark:text-teal-400">
-                    {" "}NLP
-                  </span>
-
-                </h2>
-
-                <p className="text-[10px] text-slate-500 dark:text-slate-400">
-
-                  Healthcare Intelligence
-
-                </p>
-
-              </div>
-
-            </Link>
+            </div>
 
             {/* ================= LOGIN HEADING ================= */}
 
@@ -495,28 +461,24 @@ export default function LoginPage() {
 
               </div>
 
-              <div className="mb-3 flex items-center gap-2">
-
-                <span className="h-2 w-2 rounded-full bg-teal-500" />
-
-                <p className="text-xs font-semibold uppercase tracking-[0.15em] text-teal-600 dark:text-teal-400">
-
-                  Clinical Workspace
-
-                </p>
-
-              </div>
-
-              <h2 className="text-3xl font-bold tracking-tight sm:text-4xl">
+              <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">
 
                 Welcome back
 
-              </h2>
+              </h1>
 
               <p className="mt-3 text-sm leading-relaxed text-slate-500 dark:text-slate-400">
 
-                Sign in to continue to your clinical intelligence
-                dashboard.
+                Sign in to your{" "}
+
+                <span className="font-semibold text-teal-600 dark:text-teal-400">
+
+                  CliniQ
+
+                </span>
+
+                {" "}workspace to manage clinical documentation
+                and insights.
 
               </p>
 
@@ -542,9 +504,13 @@ export default function LoginPage() {
             >
 
               {googleLoading ? (
-                <Loader2 className="h-5 w-5 animate-spin" />
+
+                <Loader2 className="h-5 w-5 motion-safe:animate-spin" />
+
               ) : (
+
                 <GoogleIcon />
+
               )}
 
               {googleLoading
@@ -574,6 +540,7 @@ export default function LoginPage() {
             <form
               onSubmit={handleSubmit}
               className="space-y-5"
+              aria-busy={busy}
             >
 
               {/* EMAIL FIELD */}
@@ -606,7 +573,7 @@ export default function LoginPage() {
                       setError("");
                     }}
                     required
-                    className="h-13 w-full rounded-xl border border-slate-200 bg-slate-50/80 py-3.5 pl-12 pr-4 text-sm text-slate-900 outline-none transition-all placeholder:text-slate-400 focus:border-teal-500 focus:bg-white focus:ring-4 focus:ring-teal-500/10 disabled:opacity-60 dark:border-slate-800 dark:bg-slate-900 dark:text-white dark:focus:border-teal-500 dark:focus:bg-slate-900"
+                    className="h-[52px] w-full rounded-xl border border-slate-200 bg-slate-50/80 py-3.5 pl-12 pr-4 text-sm text-slate-900 outline-none transition-all placeholder:text-slate-400 focus:border-teal-500 focus:bg-white focus:ring-4 focus:ring-teal-500/10 disabled:opacity-60 dark:border-slate-800 dark:bg-slate-900 dark:text-white dark:focus:border-teal-500 dark:focus:bg-slate-900"
                   />
 
                 </div>
@@ -646,7 +613,11 @@ export default function LoginPage() {
                   <input
                     id="password"
                     name="password"
-                    type={showPassword ? "text" : "password"}
+                    type={
+                      showPassword
+                        ? "text"
+                        : "password"
+                    }
                     autoComplete="current-password"
                     placeholder="Enter your password"
                     value={password}
@@ -656,13 +627,15 @@ export default function LoginPage() {
                       setError("");
                     }}
                     required
-                    className="h-13 w-full rounded-xl border border-slate-200 bg-slate-50/80 py-3.5 pl-12 pr-12 text-sm text-slate-900 outline-none transition-all placeholder:text-slate-400 focus:border-teal-500 focus:bg-white focus:ring-4 focus:ring-teal-500/10 disabled:opacity-60 dark:border-slate-800 dark:bg-slate-900 dark:text-white dark:focus:border-teal-500 dark:focus:bg-slate-900"
+                    className="h-[52px] w-full rounded-xl border border-slate-200 bg-slate-50/80 py-3.5 pl-12 pr-12 text-sm text-slate-900 outline-none transition-all placeholder:text-slate-400 focus:border-teal-500 focus:bg-white focus:ring-4 focus:ring-teal-500/10 disabled:opacity-60 dark:border-slate-800 dark:bg-slate-900 dark:text-white dark:focus:border-teal-500 dark:focus:bg-slate-900"
                   />
 
                   <button
                     type="button"
                     onClick={() =>
-                      setShowPassword((previous) => !previous)
+                      setShowPassword(
+                        (previous) => !previous
+                      )
                     }
                     aria-label={
                       showPassword
@@ -674,9 +647,13 @@ export default function LoginPage() {
                   >
 
                     {showPassword ? (
+
                       <EyeOff className="h-5 w-5" />
+
                     ) : (
+
                       <Eye className="h-5 w-5" />
+
                     )}
 
                   </button>
@@ -701,7 +678,9 @@ export default function LoginPage() {
                       opacity: 1,
                       y: 0,
                     }}
-                    exit={{ opacity: 0 }}
+                    exit={{
+                      opacity: 0,
+                    }}
                     className="flex items-start gap-3 rounded-xl border border-rose-200 bg-rose-50 p-3.5 text-sm text-rose-700 dark:border-rose-900 dark:bg-rose-950/50 dark:text-rose-400"
                   >
 
@@ -753,7 +732,7 @@ export default function LoginPage() {
 
                   <>
 
-                    <Loader2 className="h-5 w-5 animate-spin" />
+                    <Loader2 className="h-5 w-5 motion-safe:animate-spin" />
 
                     Signing in...
 
@@ -763,7 +742,7 @@ export default function LoginPage() {
 
                   <>
 
-                    Sign In
+                    Sign In to CliniQ
 
                     <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" />
 
@@ -800,7 +779,7 @@ export default function LoginPage() {
 
               <p className="text-center text-[11px] text-slate-500 dark:text-slate-400">
 
-                Sign in to access your personal clinical workspace.
+                Your personal clinical document workspace.
 
               </p>
 
@@ -816,7 +795,7 @@ export default function LoginPage() {
 
           <span>
 
-            © {new Date().getFullYear()} Clinical NLP
+            © {new Date().getFullYear()} CliniQ
 
           </span>
 
@@ -852,6 +831,81 @@ export default function LoginPage() {
       </section>
 
     </div>
+  );
+}
+
+/* ================= CLINIQ BRAND COMPONENT ================= */
+
+function BrandLogo({
+  darkPanel = false,
+}: {
+  darkPanel?: boolean;
+}) {
+  return (
+    <Link
+      href="/"
+      aria-label="CliniQ homepage"
+      className="group flex w-fit items-center gap-3"
+    >
+
+      {/* CLINIQ SYMBOL */}
+
+      <div className="relative flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-teal-100 bg-white shadow-lg shadow-teal-500/10 transition-transform duration-300 group-hover:scale-105 dark:border-slate-700">
+
+        <Image
+          src="/cliniq-logo.webp"
+          alt=""
+          width={112}
+          height={112}
+          priority
+          className="pointer-events-none absolute left-1/2 top-1/2 h-[112px] w-[112px] max-w-none -translate-x-[52%] -translate-y-[38%] object-contain"
+        />
+
+      </div>
+
+      {/* BRAND TEXT */}
+
+      <div>
+
+        <p
+          className={`text-2xl font-extrabold leading-none tracking-tight ${
+            darkPanel
+              ? "text-white"
+              : "text-slate-900 dark:text-white"
+          }`}
+        >
+
+          Clini
+
+          <span
+            className={
+              darkPanel
+                ? "text-teal-300"
+                : "text-teal-600 dark:text-teal-400"
+            }
+          >
+
+            Q
+
+          </span>
+
+        </p>
+
+        <p
+          className={`mt-1.5 text-[10px] font-semibold uppercase tracking-[0.18em] ${
+            darkPanel
+              ? "text-teal-100/70"
+              : "text-slate-500 dark:text-slate-400"
+          }`}
+        >
+
+          Clinical NLP
+
+        </p>
+
+      </div>
+
+    </Link>
   );
 }
 
@@ -924,7 +978,7 @@ function ClinicalPreview() {
 
             <p className="mt-1 text-[10px] text-teal-100/50">
 
-              Interactive NLP demonstration
+              CliniQ interactive NLP demonstration
 
             </p>
 
@@ -933,8 +987,6 @@ function ClinicalPreview() {
         </div>
 
         <div className="flex items-center gap-1.5 rounded-full border border-teal-300/15 bg-teal-400/10 px-2.5 py-1.5 text-[10px] text-teal-200">
-
-          <span className="h-1.5 w-1.5 rounded-full bg-teal-300" />
 
           Demo
 
@@ -1033,8 +1085,12 @@ function ClinicalPreview() {
         {processing && !reduceMotion && (
 
           <motion.div
-            initial={{ top: "0%" }}
-            animate={{ top: "100%" }}
+            initial={{
+              top: "0%",
+            }}
+            animate={{
+              top: "100%",
+            }}
             transition={{
               duration: 0.7,
               repeat: Infinity,
@@ -1074,7 +1130,10 @@ function ClinicalPreview() {
 
             <div className="mt-4">
 
-              <div className="mb-3 flex items-center gap-2">
+              <div
+                role="status"
+                className="mb-3 flex items-center gap-2"
+              >
 
                 <CheckCircle2 className="h-4 w-4 text-teal-300" />
 
@@ -1135,9 +1194,9 @@ function ClinicalPreview() {
 
           <>
 
-            <Loader2 className="h-4 w-4 animate-spin" />
+            <Loader2 className="h-4 w-4 motion-safe:animate-spin" />
 
-            Analyzing document...
+            Analyzing sample document...
 
           </>
 
@@ -1169,7 +1228,7 @@ function ClinicalPreview() {
 
       <p className="mt-3 text-center text-[10px] text-teal-100/50">
 
-        Fictional sample data • Frontend demonstration only
+        Fictional sample data · Frontend demonstration only
 
       </p>
 
@@ -1184,7 +1243,7 @@ function FeatureItem({
   title,
   description,
 }: {
-  icon: React.ReactNode;
+  icon: ReactNode;
   title: string;
   description: string;
 }) {
@@ -1230,8 +1289,11 @@ function EntityBadge({
 }) {
   const colors = {
     blue: "border-blue-400/20 bg-blue-400/10 text-blue-200",
+
     rose: "border-rose-400/20 bg-rose-400/10 text-rose-200",
+
     teal: "border-teal-400/20 bg-teal-400/10 text-teal-200",
+
     purple:
       "border-violet-400/20 bg-violet-400/10 text-violet-200",
   };
