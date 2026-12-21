@@ -8,6 +8,7 @@ import {
 } from "react";
 
 import Link from "next/link";
+import Image from "next/image";
 import { useParams, useRouter } from "next/navigation";
 
 import {
@@ -17,7 +18,6 @@ import {
 } from "framer-motion";
 
 import {
-  Stethoscope,
   Lock,
   KeyRound,
   ShieldCheck,
@@ -228,15 +228,15 @@ export default function ResetPasswordPage() {
         }
       );
 
-      const data = await res.json();
-
       if (res.ok) {
         setSuccess(true);
         setNewPassword("");
         setConfirmPassword("");
       } else {
+        const data = await res.json().catch(() => null);
+
         setError(
-          typeof data.detail === "string"
+          typeof data?.detail === "string"
             ? data.detail
             : "Unable to reset your password. Please check your reset link and try again."
         );
@@ -312,35 +312,19 @@ export default function ResetPasswordPage() {
           }}
         />
 
-        {/* ================= BRAND LOGO ================= */}
+        {/* DECORATIVE RINGS */}
 
-        <Link
-          href="/"
-          className="group relative z-10 flex w-fit items-center gap-3"
-        >
+        <div className="pointer-events-none absolute -right-40 top-1/3 h-[500px] w-[500px] rounded-full border border-white/5" />
 
-          <div className="relative flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-to-br from-teal-400 to-cyan-600 shadow-xl shadow-teal-500/20 transition-transform group-hover:scale-105">
+        <div className="pointer-events-none absolute -right-24 top-1/3 h-[400px] w-[400px] rounded-full border border-white/5" />
 
-            <Stethoscope className="h-7 w-7" />
+        {/* ================= DESKTOP BRAND LOGO ================= */}
 
-            <span className="absolute -right-1 -top-1 h-3 w-3 rounded-full border-2 border-teal-950 bg-emerald-400" />
+        <div className="relative z-10">
 
-          </div>
+          <BrandLogo darkPanel />
 
-          <div>
-
-            <h1 className="text-xl font-bold tracking-tight">
-              Clinical{" "}
-              <span className="text-teal-300">NLP</span>
-            </h1>
-
-            <p className="text-[11px] text-teal-100/60">
-              Healthcare Intelligence
-            </p>
-
-          </div>
-
-        </Link>
+        </div>
 
         {/* ================= MAIN BRAND CONTENT ================= */}
 
@@ -382,9 +366,9 @@ export default function ResetPasswordPage() {
           <p className="mt-5 max-w-lg text-sm leading-relaxed text-teal-100/70 xl:text-base">
 
             Create a new password and regain access to
-            your healthcare intelligence platform.
-            Continue transforming clinical documents
-            into meaningful insights.
+            your CliniQ workspace. Continue transforming
+            clinical documents into meaningful,
+            organized insights.
 
           </p>
 
@@ -460,7 +444,7 @@ export default function ResetPasswordPage() {
               <ProgressItem
                 number={3}
                 title="Complete password reset"
-                description="Return to your clinical workspace."
+                description="Return to your CliniQ workspace."
                 completed={success}
               />
 
@@ -476,7 +460,7 @@ export default function ResetPasswordPage() {
 
           <p className="text-xs text-teal-100/50">
 
-            © {new Date().getFullYear()} Clinical NLP
+            © {new Date().getFullYear()} CliniQ
 
           </p>
 
@@ -516,6 +500,8 @@ export default function ResetPasswordPage() {
             Back to login
 
           </Link>
+
+          {/* THEME SWITCHER */}
 
           <button
             type="button"
@@ -593,40 +579,13 @@ export default function ResetPasswordPage() {
             className="w-full max-w-md"
           >
 
-            {/* ================= MOBILE BRANDING ================= */}
+            {/* ================= MOBILE BRAND LOGO ================= */}
 
-            <Link
-              href="/"
-              className="mb-8 flex w-fit items-center gap-3 lg:hidden"
-            >
+            <div className="mb-8 lg:hidden">
 
-              <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-gradient-to-br from-teal-500 to-cyan-600 text-white shadow-lg shadow-teal-500/20">
+              <BrandLogo />
 
-                <Stethoscope className="h-6 w-6" />
-
-              </div>
-
-              <div>
-
-                <h2 className="text-lg font-bold tracking-tight">
-
-                  Clinical{" "}
-
-                  <span className="text-teal-600 dark:text-teal-400">
-                    NLP
-                  </span>
-
-                </h2>
-
-                <p className="text-[10px] text-slate-500 dark:text-slate-400">
-
-                  Healthcare Intelligence
-
-                </p>
-
-              </div>
-
-            </Link>
+            </div>
 
             <AnimatePresence mode="wait" initial={false}>
 
@@ -682,7 +641,7 @@ export default function ResetPasswordPage() {
                   <p className="mt-4 text-sm leading-relaxed text-slate-500 dark:text-slate-400">
 
                     Choose a strong password to regain access
-                    to your Clinical NLP account.
+                    to your CliniQ account.
 
                   </p>
 
@@ -1053,7 +1012,7 @@ export default function ResetPasswordPage() {
 
                         <>
 
-                          <Loader2 className="h-5 w-5 animate-spin" />
+                          <Loader2 className="h-5 w-5 motion-safe:animate-spin" />
 
                           Resetting password...
 
@@ -1218,7 +1177,7 @@ export default function ResetPasswordPage() {
                   >
 
                     Your password has been updated successfully.
-                    You can now sign in to your clinical workspace
+                    You can now sign in to your CliniQ workspace
                     using your new password.
 
                   </p>
@@ -1229,7 +1188,7 @@ export default function ResetPasswordPage() {
 
                     <div className="flex items-center justify-center gap-2 text-sm font-medium text-teal-600 dark:text-teal-400">
 
-                      <Loader2 className="h-4 w-4 animate-spin" />
+                      <Loader2 className="h-4 w-4 motion-safe:animate-spin" />
 
                       Redirecting to login...
 
@@ -1288,7 +1247,7 @@ export default function ResetPasswordPage() {
 
           <span>
 
-            © {new Date().getFullYear()} Clinical NLP
+            © {new Date().getFullYear()} CliniQ
 
           </span>
 
@@ -1324,6 +1283,83 @@ export default function ResetPasswordPage() {
       </section>
 
     </div>
+  );
+}
+
+/* ================= REUSABLE CLINIQ BRAND LOGO ================= */
+
+function BrandLogo({
+  darkPanel = false,
+}: {
+  darkPanel?: boolean;
+}) {
+  return (
+    <Link
+      href="/"
+      aria-label="CliniQ homepage"
+      className="group flex w-fit items-center gap-3"
+    >
+
+      {/* CLINIQ LOGO IMAGE */}
+
+      <div
+        className={`relative flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-xl border bg-white shadow-lg shadow-teal-500/10 transition-transform duration-300 group-hover:scale-105 ${
+          darkPanel
+            ? "border-white/20"
+            : "border-teal-100 dark:border-slate-700"
+        }`}
+      >
+
+        <Image
+          src="/cliniq-logo.webp"
+          alt=""
+          width={112}
+          height={112}
+          priority
+          className="pointer-events-none absolute left-1/2 top-1/2 h-[112px] w-[112px] max-w-none -translate-x-[52%] -translate-y-[38%] object-contain"
+        />
+
+      </div>
+
+      {/* BRAND NAME */}
+
+      <div>
+
+        <p
+          className={`text-2xl font-extrabold leading-none tracking-tight ${
+            darkPanel
+              ? "text-white"
+              : "text-slate-900 dark:text-white"
+          }`}
+        >
+
+          Clini<span
+            className={
+              darkPanel
+                ? "text-teal-300"
+                : "text-teal-600 dark:text-teal-400"
+            }
+          >
+            Q
+          </span>
+
+        </p>
+
+        <p
+          className={`mt-1.5 text-[10px] font-semibold uppercase tracking-[0.18em] ${
+            darkPanel
+              ? "text-teal-100/70"
+              : "text-slate-500 dark:text-slate-400"
+          }`}
+        >
+
+          Clinical NLP
+
+        </p>
+
+      </div>
+
+    </Link>
   );
 }
 
