@@ -3,11 +3,11 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import Image from "next/image";
 import { usePathname } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
 
 import {
-  Stethoscope,
   ArrowRight,
   Sun,
   Moon,
@@ -66,10 +66,10 @@ export default function Navbar() {
           settings.theme === "system"
             ? window.matchMedia("(prefers-color-scheme: dark)").matches
             : settings.theme === "dark"
-            ? true
-            : settings.theme === "light"
-            ? false
-            : Boolean(settings.darkMode);
+              ? true
+              : settings.theme === "light"
+                ? false
+                : Boolean(settings.darkMode);
 
         document.documentElement.classList.toggle(
           "dark",
@@ -118,7 +118,10 @@ export default function Navbar() {
     const handleSystemTheme = () => {
       try {
         const stored = localStorage.getItem("app_settings");
-        const settings = stored ? JSON.parse(stored) : {};
+
+        const settings = stored
+          ? JSON.parse(stored)
+          : {};
 
         if (settings.theme === "system") {
           document.documentElement.classList.toggle(
@@ -129,14 +132,17 @@ export default function Navbar() {
           setDarkMode(media.matches);
         }
       } catch {
-        // Preserve the current appearance.
+        // Preserve current appearance.
       }
     };
 
     media.addEventListener("change", handleSystemTheme);
 
     return () => {
-      media.removeEventListener("change", handleSystemTheme);
+      media.removeEventListener(
+        "change",
+        handleSystemTheme
+      );
     };
   }, []);
 
@@ -172,7 +178,10 @@ export default function Navbar() {
         })
       );
     } catch (error) {
-      console.error("Unable to save theme preference:", error);
+      console.error(
+        "Unable to save theme preference:",
+        error
+      );
     }
   };
 
@@ -190,7 +199,10 @@ export default function Navbar() {
     });
 
     return () => {
-      window.removeEventListener("scroll", handleScroll);
+      window.removeEventListener(
+        "scroll",
+        handleScroll
+      );
     };
   }, []);
 
@@ -212,7 +224,10 @@ export default function Navbar() {
     window.addEventListener("keydown", handleEscape);
 
     return () => {
-      window.removeEventListener("keydown", handleEscape);
+      window.removeEventListener(
+        "keydown",
+        handleEscape
+      );
     };
   }, []);
 
@@ -231,9 +246,17 @@ export default function Navbar() {
 
   /* ---------- HIDE ON DASHBOARD & AUTH PAGES ---------- */
 
-  if (hidePrefixes.some((route) => pathname.startsWith(route))) {
+  if (
+    hidePrefixes.some(
+      (route) =>
+        pathname === route ||
+        pathname.startsWith(`${route}/`)
+    )
+  ) {
     return null;
   }
+
+  /* ---------- NAVBAR UI ---------- */
 
   return (
     <header
@@ -243,34 +266,54 @@ export default function Navbar() {
           : "border-slate-200/70 bg-white/80 dark:border-slate-800/70 dark:bg-slate-950/80"
       }`}
     >
+
       <nav
         aria-label="Main navigation"
-        className="mx-auto flex h-[76px] max-w-[1440px] items-center justify-between gap-5 px-4 sm:px-6 lg:px-10"
+        className="mx-auto flex h-[76px] max-w-[1440px] items-center justify-between gap-3 px-4 sm:gap-5 sm:px-6 lg:px-10"
       >
-        {/* ================= LOGO ================= */}
+
+        {/* ================= CLINIQ LOGO ================= */}
 
         <Link
           href="/"
+          aria-label="CliniQ homepage"
           onClick={() => setMobileMenu(false)}
-          className="group flex shrink-0 items-center gap-3"
+          className="group flex shrink-0 items-center gap-2.5 sm:gap-3"
         >
-          <div className="relative flex h-11 w-11 items-center justify-center rounded-xl bg-gradient-to-br from-teal-500 to-cyan-600 text-white shadow-lg shadow-teal-500/20 transition-transform duration-300 group-hover:rotate-6 group-hover:scale-105">
 
-            <Stethoscope className="h-6 w-6" />
+          {/* LOGO SYMBOL */}
 
-            <span className="absolute -right-1 -top-1 h-3 w-3 rounded-full border-2 border-white bg-emerald-400 dark:border-slate-950" />
+          <div className="relative flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-teal-100 bg-white shadow-sm shadow-teal-500/10 transition-all duration-300 group-hover:scale-105 group-hover:border-teal-300 dark:border-slate-700">
+
+            <Image
+              src="/cliniq-logo.webp"
+              alt=""
+              width={112}
+              height={112}
+              priority
+              className="pointer-events-none absolute left-1/2 top-1/2 h-[112px] w-[112px] max-w-none -translate-x-[52%] -translate-y-[38%] object-contain"
+            />
 
           </div>
 
-          <div>
-            <p className="text-lg font-bold leading-tight tracking-tight text-slate-900 dark:text-white">
-              Clinical<span className="text-teal-600 dark:text-teal-400"> NLP</span>
+          {/* BRAND NAME */}
+
+          <div className="flex flex-col justify-center">
+
+            <p className="text-2xl font-extrabold leading-none tracking-tight text-slate-900 transition-colors dark:text-white">
+
+              Clini<span className="text-teal-600 dark:text-teal-400">Q</span>
+
             </p>
 
-            <p className="mt-1 hidden text-[10px] font-medium tracking-wide text-slate-500 dark:text-slate-400 sm:block">
-              Healthcare Intelligence
+            <p className="mt-1.5 text-[9px] font-semibold uppercase tracking-[0.18em] text-slate-500 dark:text-slate-400 sm:text-[10px]">
+
+              Clinical NLP
+
             </p>
+
           </div>
+
         </Link>
 
         {/* ================= DESKTOP NAVIGATION ================= */}
@@ -291,9 +334,11 @@ export default function Navbar() {
                     : "text-slate-600 hover:bg-slate-100 hover:text-teal-600 dark:text-slate-400 dark:hover:bg-slate-900 dark:hover:text-teal-400"
                 }`}
               >
+
                 {item.name}
 
                 {active && (
+
                   <motion.span
                     layoutId="navbar-active-indicator"
                     className="absolute bottom-0 left-1/4 right-1/4 h-0.5 rounded-full bg-teal-500"
@@ -303,7 +348,9 @@ export default function Navbar() {
                       damping: 30,
                     }}
                   />
+
                 )}
+
               </Link>
             );
           })}
@@ -312,7 +359,7 @@ export default function Navbar() {
 
         {/* ================= RIGHT ACTIONS ================= */}
 
-        <div className="flex items-center gap-2 sm:gap-3">
+        <div className="flex shrink-0 items-center gap-2 sm:gap-3">
 
           {/* THEME SWITCHER */}
 
@@ -332,73 +379,127 @@ export default function Navbar() {
             }
             className="flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-slate-600 transition-all hover:border-teal-300 hover:bg-teal-50 hover:text-teal-600 dark:border-slate-800 dark:bg-slate-900 dark:text-teal-400 dark:hover:bg-teal-950"
           >
+
             <AnimatePresence mode="wait" initial={false}>
+
               <motion.span
                 key={darkMode ? "moon" : "sun"}
-                initial={{ opacity: 0, rotate: -90, scale: 0.6 }}
-                animate={{ opacity: 1, rotate: 0, scale: 1 }}
-                exit={{ opacity: 0, rotate: 90, scale: 0.6 }}
-                transition={{ duration: 0.15 }}
+                initial={{
+                  opacity: 0,
+                  rotate: -90,
+                  scale: 0.6,
+                }}
+                animate={{
+                  opacity: 1,
+                  rotate: 0,
+                  scale: 1,
+                }}
+                exit={{
+                  opacity: 0,
+                  rotate: 90,
+                  scale: 0.6,
+                }}
+                transition={{
+                  duration: 0.15,
+                }}
               >
+
                 {darkMode ? (
                   <Moon className="h-[18px] w-[18px]" />
                 ) : (
                   <Sun className="h-[18px] w-[18px]" />
                 )}
+
               </motion.span>
+
             </AnimatePresence>
+
           </button>
+
+          {/* SEPARATOR */}
 
           <div className="hidden h-7 w-px bg-slate-200 dark:bg-slate-800 lg:block" />
 
-          {/* LOGIN */}
+          {/* LOGIN BUTTON */}
 
           <Link
             href="/login"
             className="hidden rounded-xl px-4 py-2.5 text-sm font-semibold text-slate-700 transition-colors hover:bg-slate-100 hover:text-teal-600 dark:text-slate-300 dark:hover:bg-slate-900 dark:hover:text-teal-400 lg:inline-flex"
           >
+
             Login
+
           </Link>
 
-          {/* GET STARTED */}
+          {/* GET STARTED BUTTON */}
 
           <Link
             href="/signup"
             className="group hidden items-center gap-2 rounded-xl bg-gradient-to-r from-teal-600 to-cyan-600 px-5 py-3 text-sm font-semibold text-white shadow-lg shadow-teal-500/15 transition-all hover:-translate-y-0.5 hover:shadow-teal-500/30 sm:inline-flex"
           >
+
             Get Started
 
             <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" />
+
           </Link>
 
           {/* MOBILE MENU BUTTON */}
 
           <button
             type="button"
-            onClick={() => setMobileMenu(!mobileMenu)}
-            aria-label={mobileMenu ? "Close menu" : "Open menu"}
+            onClick={() =>
+              setMobileMenu((previous) => !previous)
+            }
+            aria-label={
+              mobileMenu
+                ? "Close menu"
+                : "Open menu"
+            }
             aria-expanded={mobileMenu}
-            aria-controls="mobile-navigation"
+            aria-controls={
+              mobileMenu
+                ? "mobile-navigation"
+                : undefined
+            }
             className="flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-slate-700 transition-colors hover:bg-teal-50 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300 lg:hidden"
           >
+
             <AnimatePresence mode="wait" initial={false}>
+
               <motion.span
                 key={mobileMenu ? "close" : "menu"}
-                initial={{ opacity: 0, rotate: -45 }}
-                animate={{ opacity: 1, rotate: 0 }}
-                exit={{ opacity: 0, rotate: 45 }}
-                transition={{ duration: 0.15 }}
+                initial={{
+                  opacity: 0,
+                  rotate: -45,
+                }}
+                animate={{
+                  opacity: 1,
+                  rotate: 0,
+                }}
+                exit={{
+                  opacity: 0,
+                  rotate: 45,
+                }}
+                transition={{
+                  duration: 0.15,
+                }}
               >
+
                 {mobileMenu ? (
                   <X className="h-5 w-5" />
                 ) : (
                   <Menu className="h-5 w-5" />
                 )}
+
               </motion.span>
+
             </AnimatePresence>
+
           </button>
 
         </div>
+
       </nav>
 
       {/* ================= MOBILE NAVIGATION ================= */}
@@ -406,41 +507,65 @@ export default function Navbar() {
       <AnimatePresence initial={false}>
 
         {mobileMenu && (
+
           <motion.div
             id="mobile-navigation"
-            initial={{ opacity: 0, height: 0 }}
-            animate={{ opacity: 1, height: "auto" }}
-            exit={{ opacity: 0, height: 0 }}
-            transition={{ duration: 0.25 }}
+            initial={{
+              opacity: 0,
+              height: 0,
+            }}
+            animate={{
+              opacity: 1,
+              height: "auto",
+            }}
+            exit={{
+              opacity: 0,
+              height: 0,
+            }}
+            transition={{
+              duration: 0.25,
+            }}
             className="overflow-hidden border-t border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-950 lg:hidden"
           >
+
             <div className="max-h-[calc(100dvh-76px)] space-y-2 overflow-y-auto px-4 py-5 sm:px-6">
 
-              <p className="mb-3 px-3 text-[10px] font-semibold uppercase tracking-widest text-slate-400">
-                Navigation
-              </p>
+              {/* MOBILE LINKS */}
 
               {navigation.map((item, index) => {
+
                 const Icon = item.icon;
                 const active = isActive(item.href);
 
                 return (
                   <motion.div
                     key={item.href}
-                    initial={{ opacity: 0, x: -12 }}
-                    animate={{ opacity: 1, x: 0 }}
-                    transition={{ delay: index * 0.04 }}
+                    initial={{
+                      opacity: 0,
+                      x: -12,
+                    }}
+                    animate={{
+                      opacity: 1,
+                      x: 0,
+                    }}
+                    transition={{
+                      delay: index * 0.04,
+                    }}
                   >
+
                     <Link
                       href={item.href}
                       onClick={() => setMobileMenu(false)}
-                      aria-current={active ? "page" : undefined}
+                      aria-current={
+                        active ? "page" : undefined
+                      }
                       className={`flex items-center justify-between gap-3 rounded-xl border p-3 transition-all ${
                         active
                           ? "border-teal-200 bg-teal-50 text-teal-700 dark:border-teal-900 dark:bg-teal-950 dark:text-teal-400"
                           : "border-transparent text-slate-600 hover:bg-slate-50 dark:text-slate-300 dark:hover:bg-slate-900"
                       }`}
                     >
+
                       <div className="flex items-center gap-3">
 
                         <div
@@ -450,17 +575,23 @@ export default function Navbar() {
                               : "bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400"
                           }`}
                         >
+
                           <Icon className="h-4 w-4" />
+
                         </div>
 
                         <span className="text-sm font-semibold">
+
                           {item.name}
+
                         </span>
 
                       </div>
 
                       <ChevronRight className="h-4 w-4" />
+
                     </Link>
+
                   </motion.div>
                 );
               })}
@@ -474,7 +605,9 @@ export default function Navbar() {
                   onClick={() => setMobileMenu(false)}
                   className="flex items-center justify-center rounded-xl border border-slate-200 px-4 py-3 text-sm font-semibold text-slate-700 transition-colors hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-900"
                 >
+
                   Login
+
                 </Link>
 
                 <Link
@@ -482,21 +615,41 @@ export default function Navbar() {
                   onClick={() => setMobileMenu(false)}
                   className="flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-teal-600 to-cyan-600 px-4 py-3 text-sm font-semibold text-white shadow-lg shadow-teal-500/10"
                 >
+
                   Get Started
+
                   <ArrowRight className="h-4 w-4" />
+
                 </Link>
 
               </div>
 
-              <p className="pt-3 text-center text-[10px] text-slate-400">
-                Clinical NLP — Healthcare Intelligence Platform
-              </p>
+              {/* MOBILE BRAND FOOTER */}
+
+              <div className="pt-4 text-center">
+
+                <p className="text-sm font-bold tracking-tight text-slate-800 dark:text-white">
+
+                  Clini<span className="text-teal-600 dark:text-teal-400">Q</span>
+
+                </p>
+
+                <p className="mt-1 text-[10px] text-slate-400">
+
+                  Clinical NLP · Healthcare Intelligence
+
+                </p>
+
+              </div>
 
             </div>
+
           </motion.div>
+
         )}
 
       </AnimatePresence>
+
     </header>
   );
 }
