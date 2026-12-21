@@ -8,6 +8,7 @@ import {
 } from "react";
 
 import Link from "next/link";
+import Image from "next/image";
 
 import {
   motion,
@@ -16,7 +17,6 @@ import {
 } from "framer-motion";
 
 import {
-  Stethoscope,
   Mail,
   MailCheck,
   Lock,
@@ -150,8 +150,6 @@ export default function ForgotPasswordPage() {
         }
       );
 
-      const data = await res.json();
-
       if (!res.ok) {
         setError(
           res.status === 429
@@ -218,7 +216,7 @@ export default function ForgotPasswordPage() {
           }}
         />
 
-        {/* ANIMATED GLOW */}
+        {/* ANIMATED BACKGROUND GLOW */}
 
         <motion.div
           className="pointer-events-none absolute -right-24 -top-24 h-96 w-96 rounded-full bg-cyan-400/15 blur-[100px]"
@@ -255,31 +253,17 @@ export default function ForgotPasswordPage() {
           }}
         />
 
-        {/* ================= BRAND LOGO ================= */}
+        {/* DECORATIVE RINGS */}
 
-        <Link
-          href="/"
-          className="group relative z-10 flex w-fit items-center gap-3"
-        >
-          <div className="relative flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-to-br from-teal-400 to-cyan-600 shadow-xl shadow-teal-500/20 transition-transform group-hover:scale-105">
+        <div className="pointer-events-none absolute -right-40 top-1/3 h-[500px] w-[500px] rounded-full border border-white/5" />
 
-            <Stethoscope className="h-7 w-7" />
+        <div className="pointer-events-none absolute -right-24 top-1/3 h-[400px] w-[400px] rounded-full border border-white/5" />
 
-            <span className="absolute -right-1 -top-1 h-3 w-3 rounded-full border-2 border-teal-950 bg-emerald-400" />
+        {/* ================= DESKTOP BRAND LOGO ================= */}
 
-          </div>
-
-          <div>
-            <h1 className="text-xl font-bold tracking-tight">
-              Clinical{" "}
-              <span className="text-teal-300">NLP</span>
-            </h1>
-
-            <p className="text-[11px] text-teal-100/60">
-              Healthcare Intelligence
-            </p>
-          </div>
-        </Link>
+        <div className="relative z-10">
+          <BrandLogo darkPanel />
+        </div>
 
         {/* ================= BRAND CONTENT ================= */}
 
@@ -322,7 +306,7 @@ export default function ForgotPasswordPage() {
 
             Forgot your password? Follow a few simple steps
             to regain access to your account and continue
-            exploring intelligent clinical insights.
+            exploring intelligent clinical insights with CliniQ.
 
           </p>
 
@@ -341,7 +325,9 @@ export default function ForgotPasswordPage() {
         <div className="relative z-10 flex items-center justify-between border-t border-white/10 pt-5">
 
           <p className="text-xs text-teal-100/50">
-            © {new Date().getFullYear()} Clinical NLP
+
+            © {new Date().getFullYear()} CliniQ
+
           </p>
 
           <div className="flex items-center gap-2 text-xs text-teal-200/70">
@@ -380,6 +366,8 @@ export default function ForgotPasswordPage() {
             Back to login
 
           </Link>
+
+          {/* THEME SWITCHER */}
 
           <button
             type="button"
@@ -457,38 +445,13 @@ export default function ForgotPasswordPage() {
             className="w-full max-w-md"
           >
 
-            {/* ================= MOBILE BRANDING ================= */}
+            {/* ================= MOBILE BRAND LOGO ================= */}
 
-            <Link
-              href="/"
-              className="mb-8 flex w-fit items-center gap-3 lg:hidden"
-            >
+            <div className="mb-8 lg:hidden">
 
-              <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-gradient-to-br from-teal-500 to-cyan-600 text-white shadow-lg shadow-teal-500/20">
+              <BrandLogo />
 
-                <Stethoscope className="h-6 w-6" />
-
-              </div>
-
-              <div>
-
-                <h2 className="text-lg font-bold tracking-tight">
-
-                  Clinical{" "}
-
-                  <span className="text-teal-600 dark:text-teal-400">
-                    NLP
-                  </span>
-
-                </h2>
-
-                <p className="text-[10px] text-slate-500 dark:text-slate-400">
-                  Healthcare Intelligence
-                </p>
-
-              </div>
-
-            </Link>
+            </div>
 
             <AnimatePresence mode="wait" initial={false}>
 
@@ -623,7 +586,7 @@ export default function ForgotPasswordPage() {
 
                         <>
 
-                          <Loader2 className="h-5 w-5 animate-spin" />
+                          <Loader2 className="h-5 w-5 motion-safe:animate-spin" />
 
                           Sending reset link...
 
@@ -687,7 +650,7 @@ export default function ForgotPasswordPage() {
                       <p className="mt-1 text-xs leading-relaxed text-slate-500 dark:text-slate-400">
 
                         You can request a reset link without
-                        signing in to your clinical workspace.
+                        signing in to your CliniQ workspace.
 
                       </p>
 
@@ -718,7 +681,7 @@ export default function ForgotPasswordPage() {
                   className="text-center"
                 >
 
-                  {/* ANIMATED SUCCESS ICON */}
+                  {/* ================= ANIMATED SUCCESS ICON ================= */}
 
                   <div className="relative mx-auto mb-8 flex h-28 w-28 items-center justify-center">
 
@@ -788,7 +751,7 @@ export default function ForgotPasswordPage() {
 
                   </p>
 
-                  {/* SUBMITTED EMAIL */}
+                  {/* ================= SUBMITTED EMAIL ================= */}
 
                   <div className="mt-5 flex items-center justify-center gap-2 rounded-xl border border-teal-200 bg-teal-50 px-4 py-3 dark:border-teal-900 dark:bg-teal-950/50">
 
@@ -871,7 +834,7 @@ export default function ForgotPasswordPage() {
 
                     {loading ? (
 
-                      <Loader2 className="h-4 w-4 animate-spin" />
+                      <Loader2 className="h-4 w-4 motion-safe:animate-spin" />
 
                     ) : (
 
@@ -928,28 +891,36 @@ export default function ForgotPasswordPage() {
         <footer className="relative z-10 flex flex-wrap items-center justify-center gap-x-5 gap-y-2 px-5 py-6 text-xs text-slate-400">
 
           <span>
-            © {new Date().getFullYear()} Clinical NLP
+
+            © {new Date().getFullYear()} CliniQ
+
           </span>
 
           <Link
             href="/privacy"
             className="transition-colors hover:text-teal-600 dark:hover:text-teal-400"
           >
+
             Privacy
+
           </Link>
 
           <Link
             href="/terms"
             className="transition-colors hover:text-teal-600 dark:hover:text-teal-400"
           >
+
             Terms
+
           </Link>
 
           <Link
             href="/contact"
             className="transition-colors hover:text-teal-600 dark:hover:text-teal-400"
           >
+
             Help & Support
+
           </Link>
 
         </footer>
@@ -957,6 +928,83 @@ export default function ForgotPasswordPage() {
       </section>
 
     </div>
+  );
+}
+
+/* ================= REUSABLE CLINIQ BRAND LOGO ================= */
+
+function BrandLogo({
+  darkPanel = false,
+}: {
+  darkPanel?: boolean;
+}) {
+  return (
+    <Link
+      href="/"
+      aria-label="CliniQ homepage"
+      className="group flex w-fit items-center gap-3"
+    >
+
+      {/* CLINIQ IMAGE */}
+
+      <div
+        className={`relative flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-xl border bg-white shadow-lg shadow-teal-500/10 transition-transform duration-300 group-hover:scale-105 ${
+          darkPanel
+            ? "border-white/20"
+            : "border-teal-100 dark:border-slate-700"
+        }`}
+      >
+
+        <Image
+          src="/cliniq-logo.webp"
+          alt=""
+          width={112}
+          height={112}
+          priority
+          className="pointer-events-none absolute left-1/2 top-1/2 h-[112px] w-[112px] max-w-none -translate-x-[52%] -translate-y-[38%] object-contain"
+        />
+
+      </div>
+
+      {/* BRAND NAME */}
+
+      <div>
+
+        <p
+          className={`text-2xl font-extrabold leading-none tracking-tight ${
+            darkPanel
+              ? "text-white"
+              : "text-slate-900 dark:text-white"
+          }`}
+        >
+
+          Clini<span
+            className={
+              darkPanel
+                ? "text-teal-300"
+                : "text-teal-600 dark:text-teal-400"
+            }
+          >
+            Q
+          </span>
+
+        </p>
+
+        <p
+          className={`mt-1.5 text-[10px] font-semibold uppercase tracking-[0.18em] ${
+            darkPanel
+              ? "text-teal-100/70"
+              : "text-slate-500 dark:text-slate-400"
+          }`}
+        >
+
+          Clinical NLP
+
+        </p>
+
+      </div>
+
+    </Link>
   );
 }
 
@@ -1088,7 +1136,7 @@ function RecoveryGuide() {
       title: "Enter your email",
       short: "Email",
       description:
-        "Provide the email address associated with your Clinical NLP account.",
+        "Provide the email address associated with your CliniQ account.",
     },
     {
       icon: MailCheck,
@@ -1102,7 +1150,7 @@ function RecoveryGuide() {
       title: "Create a new password",
       short: "Reset",
       description:
-        "Choose a new password and return to your clinical workspace.",
+        "Choose a new password and return to your CliniQ workspace.",
     },
   ];
 
@@ -1111,6 +1159,8 @@ function RecoveryGuide() {
 
   return (
     <div className="rounded-2xl border border-white/15 bg-white/[0.07] p-5 shadow-2xl backdrop-blur-xl">
+
+      {/* GUIDE HEADER */}
 
       <div className="mb-5 flex items-center justify-between gap-3">
 
@@ -1138,7 +1188,7 @@ function RecoveryGuide() {
 
       </div>
 
-      {/* PROGRESS INDICATOR */}
+      {/* ================= PROGRESS INDICATOR ================= */}
 
       <div className="mb-4 grid grid-cols-3 gap-2">
 
@@ -1157,7 +1207,7 @@ function RecoveryGuide() {
 
       </div>
 
-      {/* INTERACTIVE STEP BUTTONS */}
+      {/* ================= INTERACTIVE STEP BUTTONS ================= */}
 
       <div className="grid grid-cols-3 gap-2">
 
@@ -1192,7 +1242,7 @@ function RecoveryGuide() {
 
       </div>
 
-      {/* ACTIVE STEP DESCRIPTION */}
+      {/* ================= ACTIVE STEP DESCRIPTION ================= */}
 
       <div className="mt-4 rounded-xl border border-white/10 bg-slate-950/30 p-4">
 
@@ -1246,6 +1296,8 @@ function RecoveryGuide() {
 
       </div>
 
+      {/* ================= NEXT STEP BUTTON ================= */}
+
       <button
         type="button"
         onClick={() =>
@@ -1274,7 +1326,11 @@ function RecoveryGuide() {
 
 /* ================= ERROR MESSAGE ================= */
 
-function ErrorMessage({ error }: { error: string }) {
+function ErrorMessage({
+  error,
+}: {
+  error: string;
+}) {
   const reduceMotion = useReducedMotion();
 
   return (
@@ -1292,7 +1348,9 @@ function ErrorMessage({ error }: { error: string }) {
             opacity: 1,
             y: 0,
           }}
-          exit={{ opacity: 0 }}
+          exit={{
+            opacity: 0,
+          }}
           className="flex items-start gap-3 rounded-xl border border-rose-200 bg-rose-50 p-3.5 text-sm text-rose-700 dark:border-rose-900 dark:bg-rose-950/50 dark:text-rose-400"
         >
 
