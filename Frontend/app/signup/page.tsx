@@ -9,6 +9,7 @@ import {
 } from "react";
 
 import Link from "next/link";
+import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/context/AuthContext";
 
@@ -19,7 +20,6 @@ import {
 } from "framer-motion";
 
 import {
-  Stethoscope,
   Mail,
   Lock,
   User,
@@ -61,6 +61,7 @@ export default function SignupPage() {
   const [loading, setLoading] = useState(false);
 
   const [showPassword, setShowPassword] = useState(false);
+
   const [showConfirmPassword, setShowConfirmPassword] =
     useState(false);
 
@@ -203,7 +204,11 @@ export default function SignupPage() {
     setLoading(true);
 
     try {
-      const success = await signup(name, email, password);
+      const success = await signup(
+        name,
+        email,
+        password
+      );
 
       if (success) {
         router.push("/dashboard");
@@ -226,7 +231,7 @@ export default function SignupPage() {
   /* ================= SHARED INPUT STYLE ================= */
 
   const inputClass =
-    "w-full rounded-xl border border-slate-200 bg-slate-50/80 py-3.5 pl-12 pr-4 text-sm text-slate-900 outline-none transition-all placeholder:text-slate-400 focus:border-teal-500 focus:bg-white focus:ring-4 focus:ring-teal-500/10 disabled:opacity-60 dark:border-slate-800 dark:bg-slate-900 dark:text-white dark:focus:border-teal-500 dark:focus:bg-slate-900";
+    "h-[52px] w-full rounded-xl border border-slate-200 bg-slate-50/80 py-3.5 pl-12 text-sm text-slate-900 outline-none transition-all placeholder:text-slate-400 focus:border-teal-500 focus:bg-white focus:ring-4 focus:ring-teal-500/10 disabled:opacity-60 dark:border-slate-800 dark:bg-slate-900 dark:text-white dark:focus:border-teal-500 dark:focus:bg-slate-900";
 
   /* ================= PAGE UI ================= */
 
@@ -291,31 +296,13 @@ export default function SignupPage() {
 
         <div className="pointer-events-none absolute -right-24 top-1/3 h-[400px] w-[400px] rounded-full border border-white/5" />
 
-        {/* ================= BRAND LOGO ================= */}
+        {/* ================= CLINIQ BRAND LOGO ================= */}
 
-        <Link
-          href="/"
-          className="group relative z-10 flex w-fit items-center gap-3"
-        >
-          <div className="relative flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-to-br from-teal-400 to-cyan-600 shadow-xl shadow-teal-500/20 transition-transform group-hover:scale-105">
+        <div className="relative z-10">
 
-            <Stethoscope className="h-7 w-7" />
+          <BrandLogo darkPanel />
 
-            <span className="absolute -right-1 -top-1 h-3 w-3 rounded-full border-2 border-teal-950 bg-emerald-400" />
-
-          </div>
-
-          <div>
-            <h1 className="text-xl font-bold tracking-tight">
-              Clinical{" "}
-              <span className="text-teal-300">NLP</span>
-            </h1>
-
-            <p className="text-[11px] text-teal-100/60">
-              Healthcare Intelligence
-            </p>
-          </div>
-        </Link>
+        </div>
 
         {/* ================= MAIN BRAND CONTENT ================= */}
 
@@ -334,21 +321,15 @@ export default function SignupPage() {
           className="relative z-10 mx-auto w-full max-w-xl py-10"
         >
 
-          <div className="mb-6 inline-flex items-center gap-2 rounded-full border border-teal-300/20 bg-teal-400/10 px-4 py-2 text-xs font-medium text-teal-200">
-
-            <Sparkles className="h-4 w-4" />
-
-            AI-Powered Clinical Intelligence
-
-          </div>
+          {/* BRAND HEADING */}
 
           <h2 className="text-4xl font-bold leading-tight tracking-tight xl:text-5xl">
 
-            Start your journey with
+            Better documentation.
 
             <span className="mt-2 block bg-gradient-to-r from-teal-300 via-cyan-300 to-emerald-200 bg-clip-text text-transparent">
 
-              Healthcare AI.
+              Smarter clinical insights.
 
             </span>
 
@@ -356,9 +337,9 @@ export default function SignupPage() {
 
           <p className="mt-5 max-w-lg text-sm leading-relaxed text-teal-100/70 xl:text-base">
 
-            Create your clinical workspace and transform
-            unstructured medical documents into meaningful,
-            organized insights.
+            Create your CliniQ workspace to organize clinical
+            documents, extract meaningful medical information,
+            generate summaries and explore healthcare analytics.
 
           </p>
 
@@ -372,20 +353,20 @@ export default function SignupPage() {
 
             <FeatureItem
               icon={<Brain className="h-5 w-5" />}
-              title="Intelligent NLP"
-              description="Clinical entity extraction"
+              title="Entity Extraction"
+              description="Clinical NLP"
             />
 
             <FeatureItem
               icon={<BarChart3 className="h-5 w-5" />}
-              title="Smart Analytics"
-              description="Explore clinical insights"
+              title="Analytics"
+              description="Clinical insights"
             />
 
             <FeatureItem
-              icon={<ShieldCheck className="h-5 w-5" />}
-              title="Your Workspace"
-              description="Authenticated access"
+              icon={<Sparkles className="h-5 w-5" />}
+              title="Clinical Summaries"
+              description="Structured information"
             />
 
           </div>
@@ -394,11 +375,11 @@ export default function SignupPage() {
 
         {/* ================= BRAND FOOTER ================= */}
 
-        <div className="relative z-10 flex items-center justify-between border-t border-white/10 pt-5">
+        <div className="relative z-10 flex flex-wrap items-center justify-between gap-3 border-t border-white/10 pt-5">
 
           <p className="text-xs text-teal-100/50">
 
-            © {new Date().getFullYear()} Clinical NLP
+            © {new Date().getFullYear()} CliniQ
 
           </p>
 
@@ -406,7 +387,7 @@ export default function SignupPage() {
 
             <Activity className="h-4 w-4" />
 
-            Healthcare AI Platform
+            Healthcare Intelligence Platform
 
           </div>
 
@@ -439,11 +420,15 @@ export default function SignupPage() {
 
           </Link>
 
+          {/* THEME SWITCHER */}
+
           <button
             type="button"
             onClick={toggleTheme}
             disabled={!mounted}
-            title={darkMode ? "Light mode" : "Dark mode"}
+            title={
+              darkMode ? "Light mode" : "Dark mode"
+            }
             aria-label={
               darkMode
                 ? "Switch to light mode"
@@ -474,9 +459,13 @@ export default function SignupPage() {
               >
 
                 {darkMode ? (
+
                   <Sun className="h-5 w-5" />
+
                 ) : (
+
                   <Moon className="h-5 w-5" />
+
                 )}
 
               </motion.span>
@@ -488,12 +477,16 @@ export default function SignupPage() {
         </header>
 
         {themeError && (
+
           <p
             role="status"
             className="relative z-10 px-6 text-center text-xs text-amber-600 dark:text-amber-400"
           >
+
             {themeError}
+
           </p>
+
         )}
 
         {/* ================= SIGNUP FORM CONTAINER ================= */}
@@ -515,40 +508,13 @@ export default function SignupPage() {
             className="w-full max-w-md"
           >
 
-            {/* ================= MOBILE BRANDING ================= */}
+            {/* ================= MOBILE CLINIQ BRANDING ================= */}
 
-            <Link
-              href="/"
-              className="mb-7 flex w-fit items-center gap-3 lg:hidden"
-            >
+            <div className="mb-7 lg:hidden">
 
-              <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-gradient-to-br from-teal-500 to-cyan-600 text-white shadow-lg shadow-teal-500/20">
+              <BrandLogo />
 
-                <Stethoscope className="h-6 w-6" />
-
-              </div>
-
-              <div>
-
-                <h2 className="text-lg font-bold tracking-tight">
-
-                  Clinical{" "}
-
-                  <span className="text-teal-600 dark:text-teal-400">
-                    NLP
-                  </span>
-
-                </h2>
-
-                <p className="text-[10px] text-slate-500 dark:text-slate-400">
-
-                  Healthcare Intelligence
-
-                </p>
-
-              </div>
-
-            </Link>
+            </div>
 
             {/* ================= SIGNUP HEADING ================= */}
 
@@ -560,28 +526,24 @@ export default function SignupPage() {
 
               </div>
 
-              <div className="mb-3 flex items-center gap-2">
-
-                <span className="h-2 w-2 rounded-full bg-teal-500" />
-
-                <p className="text-xs font-semibold uppercase tracking-[0.15em] text-teal-600 dark:text-teal-400">
-
-                  Get Started
-
-                </p>
-
-              </div>
-
-              <h2 className="text-3xl font-bold tracking-tight sm:text-4xl">
+              <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">
 
                 Create your account
 
-              </h2>
+              </h1>
 
               <p className="mt-3 text-sm leading-relaxed text-slate-500 dark:text-slate-400">
 
-                Begin your journey with Clinical NLP and create
-                your personal healthcare workspace.
+                Get started with{" "}
+
+                <span className="font-semibold text-teal-600 dark:text-teal-400">
+
+                  CliniQ
+
+                </span>
+
+                {" "}and create your personal clinical
+                intelligence workspace.
 
               </p>
 
@@ -592,6 +554,7 @@ export default function SignupPage() {
             <form
               onSubmit={handleSubmit}
               className="space-y-5"
+              aria-busy={loading}
             >
 
               {/* ================= FULL NAME ================= */}
@@ -602,7 +565,9 @@ export default function SignupPage() {
                   htmlFor="name"
                   className="text-sm font-semibold text-slate-700 dark:text-slate-200"
                 >
+
                   Full name
+
                 </label>
 
                 <div className="group relative">
@@ -622,7 +587,7 @@ export default function SignupPage() {
                       setError("");
                     }}
                     required
-                    className={inputClass}
+                    className={`${inputClass} pr-4`}
                   />
 
                 </div>
@@ -637,7 +602,9 @@ export default function SignupPage() {
                   htmlFor="email"
                   className="text-sm font-semibold text-slate-700 dark:text-slate-200"
                 >
+
                   Email address
+
                 </label>
 
                 <div className="group relative">
@@ -657,7 +624,7 @@ export default function SignupPage() {
                       setError("");
                     }}
                     required
-                    className={inputClass}
+                    className={`${inputClass} pr-4`}
                   />
 
                 </div>
@@ -672,7 +639,9 @@ export default function SignupPage() {
                   htmlFor="password"
                   className="text-sm font-semibold text-slate-700 dark:text-slate-200"
                 >
+
                   Password
+
                 </label>
 
                 <div className="group relative">
@@ -682,7 +651,11 @@ export default function SignupPage() {
                   <input
                     id="password"
                     name="password"
-                    type={showPassword ? "text" : "password"}
+                    type={
+                      showPassword
+                        ? "text"
+                        : "password"
+                    }
                     autoComplete="new-password"
                     placeholder="Create a password"
                     value={password}
@@ -698,7 +671,9 @@ export default function SignupPage() {
                   <button
                     type="button"
                     onClick={() =>
-                      setShowPassword((previous) => !previous)
+                      setShowPassword(
+                        (previous) => !previous
+                      )
                     }
                     aria-label={
                       showPassword
@@ -710,9 +685,13 @@ export default function SignupPage() {
                   >
 
                     {showPassword ? (
+
                       <EyeOff className="h-5 w-5" />
+
                     ) : (
+
                       <Eye className="h-5 w-5" />
+
                     )}
 
                   </button>
@@ -754,9 +733,7 @@ export default function SignupPage() {
 
                           </span>
 
-                          <span
-                            className={`text-xs font-semibold ${strengthTextColors[passwordStrength]}`}
-                          >
+                          <span className={`text-xs font-semibold ${strengthTextColors[passwordStrength]}`}>
 
                             {strengthLabels[passwordStrength]}
 
@@ -766,7 +743,15 @@ export default function SignupPage() {
 
                         {/* STRENGTH BARS */}
 
-                        <div className="grid grid-cols-4 gap-1.5">
+                        <div
+                          role="meter"
+                          aria-label="Password recommendation score"
+                          aria-valuemin={0}
+                          aria-valuemax={4}
+                          aria-valuenow={passwordStrength}
+                          aria-valuetext={strengthLabels[passwordStrength]}
+                          className="grid grid-cols-4 gap-1.5"
+                        >
 
                           {[1, 2, 3, 4].map((level) => (
 
@@ -799,9 +784,13 @@ export default function SignupPage() {
                             >
 
                               {rule.valid ? (
+
                                 <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+
                               ) : (
+
                                 <Circle className="h-3.5 w-3.5 shrink-0" />
+
                               )}
 
                               {rule.label}
@@ -814,7 +803,9 @@ export default function SignupPage() {
 
                         <p className="mt-3 text-[10px] text-slate-400">
 
-                          Recommendations for a stronger password.
+                          Recommendations for a stronger
+                          password. Choose a unique password
+                          for your account.
 
                         </p>
 
@@ -892,9 +883,13 @@ export default function SignupPage() {
                   >
 
                     {showConfirmPassword ? (
+
                       <EyeOff className="h-5 w-5" />
+
                     ) : (
+
                       <Eye className="h-5 w-5" />
+
                     )}
 
                   </button>
@@ -909,9 +904,17 @@ export default function SignupPage() {
 
                     <motion.div
                       role="status"
-                      initial={{ opacity: 0, y: -5 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      exit={{ opacity: 0 }}
+                      initial={{
+                        opacity: 0,
+                        y: reduceMotion ? 0 : -5,
+                      }}
+                      animate={{
+                        opacity: 1,
+                        y: 0,
+                      }}
+                      exit={{
+                        opacity: 0,
+                      }}
                       className={`flex items-center gap-1.5 text-xs font-medium ${
                         passwordsMatch
                           ? "text-teal-600 dark:text-teal-400"
@@ -920,9 +923,13 @@ export default function SignupPage() {
                     >
 
                       {passwordsMatch ? (
+
                         <CheckCircle2 className="h-4 w-4" />
+
                       ) : (
+
                         <AlertCircle className="h-4 w-4" />
+
                       )}
 
                       {passwordsMatch
@@ -953,7 +960,9 @@ export default function SignupPage() {
                       opacity: 1,
                       y: 0,
                     }}
-                    exit={{ opacity: 0 }}
+                    exit={{
+                      opacity: 0,
+                    }}
                     className="flex items-start gap-3 rounded-xl border border-rose-200 bg-rose-50 p-3.5 text-sm text-rose-700 dark:border-rose-900 dark:bg-rose-950/50 dark:text-rose-400"
                   >
 
@@ -1005,7 +1014,7 @@ export default function SignupPage() {
 
                   <>
 
-                    <Loader2 className="h-5 w-5 animate-spin" />
+                    <Loader2 className="h-5 w-5 motion-safe:animate-spin" />
 
                     Creating account...
 
@@ -1015,7 +1024,7 @@ export default function SignupPage() {
 
                   <>
 
-                    Create Account
+                    Create CliniQ Account
 
                     <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" />
 
@@ -1052,8 +1061,7 @@ export default function SignupPage() {
 
               <p className="text-center text-[11px] text-slate-500 dark:text-slate-400">
 
-                Create an account to access your personal
-                clinical workspace.
+                Your personal clinical document workspace.
 
               </p>
 
@@ -1069,7 +1077,7 @@ export default function SignupPage() {
 
           <span>
 
-            © {new Date().getFullYear()} Clinical NLP
+            © {new Date().getFullYear()} CliniQ
 
           </span>
 
@@ -1077,21 +1085,27 @@ export default function SignupPage() {
             href="/privacy"
             className="transition-colors hover:text-teal-600 dark:hover:text-teal-400"
           >
+
             Privacy
+
           </Link>
 
           <Link
             href="/terms"
             className="transition-colors hover:text-teal-600 dark:hover:text-teal-400"
           >
+
             Terms
+
           </Link>
 
           <Link
             href="/contact"
             className="transition-colors hover:text-teal-600 dark:hover:text-teal-400"
           >
+
             Help & Support
+
           </Link>
 
         </footer>
@@ -1102,10 +1116,86 @@ export default function SignupPage() {
   );
 }
 
+/* ================= CLINIQ BRAND COMPONENT ================= */
+
+function BrandLogo({
+  darkPanel = false,
+}: {
+  darkPanel?: boolean;
+}) {
+  return (
+    <Link
+      href="/"
+      aria-label="CliniQ homepage"
+      className="group flex w-fit items-center gap-3"
+    >
+
+      {/* CLINIQ LOGO SYMBOL */}
+
+      <div className="relative flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-teal-100 bg-white shadow-lg shadow-teal-500/10 transition-transform duration-300 group-hover:scale-105 dark:border-slate-700">
+
+        <Image
+          src="/cliniq-logo.webp"
+          alt=""
+          width={112}
+          height={112}
+          priority
+          className="pointer-events-none absolute left-1/2 top-1/2 h-[112px] w-[112px] max-w-none -translate-x-[52%] -translate-y-[38%] object-contain"
+        />
+
+      </div>
+
+      {/* BRAND TEXT */}
+
+      <div>
+
+        <p
+          className={`text-2xl font-extrabold leading-none tracking-tight ${
+            darkPanel
+              ? "text-white"
+              : "text-slate-900 dark:text-white"
+          }`}
+        >
+
+          Clini
+
+          <span
+            className={
+              darkPanel
+                ? "text-teal-300"
+                : "text-teal-600 dark:text-teal-400"
+            }
+          >
+
+            Q
+
+          </span>
+
+        </p>
+
+        <p
+          className={`mt-1.5 text-[10px] font-semibold uppercase tracking-[0.18em] ${
+            darkPanel
+              ? "text-teal-100/70"
+              : "text-slate-500 dark:text-slate-400"
+          }`}
+        >
+
+          Clinical NLP
+
+        </p>
+
+      </div>
+
+    </Link>
+  );
+}
+
 /* ================= WORKFLOW PREVIEW ================= */
 
 function WorkflowPreview() {
   const reduceMotion = useReducedMotion();
+
   const [activeStep, setActiveStep] = useState(0);
 
   const steps = [
@@ -1113,33 +1203,38 @@ function WorkflowPreview() {
       icon: UploadCloud,
       title: "Upload Document",
       description:
-        "Add clinical documents to your personal workspace.",
+        "Add clinical documents to your personal CliniQ workspace.",
       detail: "Clinical document input",
+      shortLabel: "Upload",
     },
     {
       icon: Brain,
       title: "NLP Processing",
       description:
-        "Natural language processing analyzes clinical text.",
+        "Analyze clinical text using the natural language processing engine.",
       detail: "Intelligent text analysis",
+      shortLabel: "Process",
     },
     {
       icon: FileText,
-      title: "Entity Extraction",
+      title: "Entity Extraction & Summary",
       description:
-        "Identify and organize meaningful clinical entities.",
+        "Identify clinical entities and organize them into structured summaries.",
       detail: "Structured clinical information",
+      shortLabel: "Extract",
     },
     {
       icon: BarChart3,
       title: "Explore Insights",
       description:
-        "Explore extracted information through visual analytics.",
+        "Explore extracted information through interactive clinical analytics.",
       detail: "Interactive clinical analytics",
+      shortLabel: "Analyze",
     },
   ];
 
   const currentStep = steps[activeStep];
+
   const ActiveIcon = currentStep.icon;
 
   return (
@@ -1151,7 +1246,7 @@ function WorkflowPreview() {
 
         <div className="flex items-center gap-3">
 
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-teal-400/15 text-teal-300">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-teal-400/15 text-teal-300">
 
             <Activity className="h-5 w-5" />
 
@@ -1161,13 +1256,13 @@ function WorkflowPreview() {
 
             <h3 className="text-sm font-semibold">
 
-              Your Clinical Workflow
+              CliniQ Clinical Workflow
 
             </h3>
 
             <p className="mt-1 text-[10px] text-teal-100/50">
 
-              Explore how Clinical NLP works
+              Explore how CliniQ works
 
             </p>
 
@@ -1175,9 +1270,9 @@ function WorkflowPreview() {
 
         </div>
 
-        <span className="rounded-full border border-teal-300/15 bg-teal-400/10 px-3 py-1.5 text-[10px] font-medium text-teal-200">
+        <span className="shrink-0 rounded-full border border-teal-300/15 bg-teal-400/10 px-3 py-1.5 text-[10px] font-medium text-teal-200">
 
-          Step {activeStep + 1} of 4
+          Step {activeStep + 1} of {steps.length}
 
         </span>
 
@@ -1191,6 +1286,7 @@ function WorkflowPreview() {
 
           <div
             key={step.title}
+            aria-hidden="true"
             className={`h-1 rounded-full transition-colors ${
               index <= activeStep
                 ? "bg-teal-400"
@@ -1227,13 +1323,7 @@ function WorkflowPreview() {
 
               <span className="text-[9px] font-medium">
 
-                {index === 0
-                  ? "Upload"
-                  : index === 1
-                  ? "Process"
-                  : index === 2
-                  ? "Extract"
-                  : "Analyze"}
+                {step.shortLabel}
 
               </span>
 
@@ -1296,7 +1386,7 @@ function WorkflowPreview() {
 
             <div className="mt-4 flex items-center gap-2 rounded-lg border border-teal-300/10 bg-teal-400/5 px-3 py-2.5">
 
-              <Check className="h-4 w-4 text-teal-300" />
+              <Check className="h-4 w-4 shrink-0 text-teal-300" />
 
               <span className="text-[11px] text-teal-200">
 
@@ -1317,12 +1407,15 @@ function WorkflowPreview() {
       <button
         type="button"
         onClick={() =>
-          setActiveStep((previous) => (previous + 1) % 4)
+          setActiveStep(
+            (previous) =>
+              (previous + 1) % steps.length
+          )
         }
         className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl border border-teal-300/20 bg-teal-400/10 px-4 py-3 text-xs font-semibold text-teal-200 transition-colors hover:bg-teal-400/20"
       >
 
-        {activeStep === 3
+        {activeStep === steps.length - 1
           ? "Restart workflow"
           : "Explore next step"}
 
