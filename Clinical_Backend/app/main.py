@@ -26,6 +26,7 @@ from app.auth import hash_password, verify_password, router as auth_router
 from app.jwt_config import create_access_token
 from app.dependencies import get_current_user
 from app.ehr import router as ehr_router
+from app.contact import router as contact_router
 
 
 logger = logging.getLogger(__name__)
@@ -36,11 +37,12 @@ logger = logging.getLogger(__name__)
 # ----------------------------------------
 
 app = FastAPI(
-    title="Clinical Document Analysis Backend"
+    title="CliniQ - Clinical NLP API"
 )
 
 app.include_router(auth_router)
 app.include_router(ehr_router)
+app.include_router(contact_router)
 
 
 # ----------------------------------------
