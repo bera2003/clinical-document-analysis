@@ -1,7 +1,7 @@
 
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useState, useRef, type FormEvent } from "react";
 import Link from "next/link";
 import Image from "next/image";
 
@@ -27,11 +27,21 @@ import {
   Code2,
   BookOpen,
   Activity,
-  Copy,
-  Check,
   AlertCircle,
   HelpCircle,
+  Loader2,
+  RefreshCw,
 } from "lucide-react";
+
+/* ================= API CONFIGURATION ================= */
+
+const API_URL = (
+  process.env.NEXT_PUBLIC_API_URL ||
+  "https://clinical-document-analysis.onrender.com"
+).replace(/\/+$/, "");
+
+const MAX_MESSAGE_LENGTH = 2000;
+const MAX_SUBJECT_LENGTH = 150;
 
 /* ================= CLINIQ BRAND ICON ================= */
 
@@ -81,23 +91,22 @@ function BrandIcon({
 
 /* ================= CONTACT CONFIGURATION ================= */
 
-const SUPPORT_EMAIL = "support@clinicalnlp.com";
-const PARTNERSHIP_EMAIL = "partnerships@clinicalnlp.com";
-
 const contactOptions = [
   {
     icon: Headphones,
     title: "General Support",
     description:
       "Have questions about CliniQ or your clinical workspace?",
-    email: SUPPORT_EMAIL,
+    category: "General Inquiry",
+    action: "Contact Support",
   },
   {
     icon: Users,
     title: "Partnerships",
     description:
       "Explore research, collaboration and integration opportunities with CliniQ.",
-    email: PARTNERSHIP_EMAIL,
+    category: "Research & Collaboration",
+    action: "Start a Conversation",
   },
 ];
 
@@ -142,7 +151,17 @@ const faqs = [
   {
     question: "Does the contact form send emails automatically?",
     answer:
-      "No. The contact form prepares an email draft using your configured email application. You must review and send the message manually.",
+      "Yes. Your message is submitted through the CliniQ contact API and forwarded to the project team through our email service. You do not need to open a separate email application.",
+  },
+  {
+    question: "Do I need an account to contact CliniQ?",
+    answer:
+      "No. You can submit an inquiry directly from the contact form without creating an account or signing in.",
+  },
+  {
+    question: "How will I receive a response?",
+    answer:
+      "The CliniQ team can respond using the email address you provide. Response times depend on availability and the nature of your inquiry.",
   },
   {
     question: "Should I include patient information in my message?",
@@ -151,7 +170,7 @@ const faqs = [
   },
 ];
 
-/* ================= SHARED FORM CONFIGURATION ================= */
+/* ================= FORM CONFIGURATION ================= */
 
 const initialForm = {
   name: "",
@@ -159,10 +178,11 @@ const initialForm = {
   category: "General Inquiry",
   subject: "",
   message: "",
+  website: "",
 };
 
 const inputClass =
-  "w-full rounded-xl border border-slate-200 bg-slate-50 py-3.5 text-sm text-slate-900 outline-none transition-all placeholder:text-slate-400 focus:border-teal-500 focus:ring-2 focus:ring-teal-500/15 dark:border-slate-700 dark:bg-slate-950 dark:text-white";
+  "w-full rounded-xl border border-slate-200 bg-slate-50 py-3.5 text-sm text-slate-900 outline-none transition-all placeholder:text-slate-400 focus:border-teal-500 focus:ring-2 focus:ring-teal-500/15 disabled:cursor-not-allowed disabled:opacity-60 dark:border-slate-700 dark:bg-slate-950 dark:text-white";
 
 /* ================= MAIN CONTACT PAGE ================= */
 
@@ -171,9 +191,15 @@ export default function Contact() {
 
   const [form, setForm] = useState(initialForm);
   const [error, setError] = useState("");
-  const [prepared, setPrepared] = useState(false);
+  const [success, setSuccess] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
-  /* ================= FORM FIELD UPDATE ================= */
+  const submissionLock = useRef(false);
+
+  const subjectLimit =
+    MAX_SUBJECT_LENGTH - `[${form.category}] `.length;
+
+  /* ================= UPDATE FORM FIELD ================= */
 
   const updateField = (
     field: keyof typeof initialForm,
@@ -185,33 +211,84 @@ export default function Contact() {
     }));
 
     setError("");
-    setPrepared(false);
+    setSuccess(false);
+  };
+
+  /* ================= CONTACT CATEGORY SHORTCUT ================= */
+
+  const selectContactCategory = (category: string) => {
+    if (submissionLock.current) return;
+
+    updateField("category", category);
+
+    document.getElementById("message-form")?.scrollIntoView({
+      behavior: reduceMotion ? "auto" : "smooth",
+      block: "start",
+    });
+
+    document.getElementById("contact-name")?.focus({
+      preventScroll: true,
+    });
   };
 
   /* ================= FORM SUBMISSION ================= */
 
-  const handleSubmit = (
+  const handleSubmit = async (
     event: FormEvent<HTMLFormElement>
   ) => {
     event.preventDefault();
 
+    if (submissionLock.current) return;
+
     setError("");
-    setPrepared(false);
+    setSuccess(false);
 
     const name = form.name.trim();
     const email = form.email.trim();
     const subjectText = form.subject.trim();
     const message = form.message.trim();
 
+    /* REQUIRED FIELD VALIDATION */
+
     if (!name || !email || !subjectText || !message) {
       setError("Please complete all required fields.");
       return;
     }
 
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    if (name.length < 2 || name.length > 100) {
+      setError("Please enter a valid full name.");
+      return;
+    }
+
+    /* EMAIL VALIDATION */
+
+    if (
+      email.length > 254 ||
+      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)
+    ) {
       setError("Please enter a valid email address.");
       return;
     }
+
+    /* SUBJECT VALIDATION */
+
+    if (subjectText.length < 3) {
+      setError(
+        "Please enter a subject containing at least 3 characters."
+      );
+      return;
+    }
+
+    const subject = `[${form.category}] ${subjectText}`;
+
+    if (subject.length > MAX_SUBJECT_LENGTH) {
+      setError(
+        `Please keep your subject within ${subjectLimit} characters for the selected category.`
+      );
+      return;
+    }
+
+    /* MESSAGE VALIDATION */
 
     if (message.length < 10) {
       setError(
@@ -220,43 +297,124 @@ export default function Contact() {
       return;
     }
 
-    const recipient =
-      form.category === "Research & Collaboration"
-        ? PARTNERSHIP_EMAIL
-        : SUPPORT_EMAIL;
+    if (message.length > MAX_MESSAGE_LENGTH) {
+      setError(
+        `Your message must not exceed ${MAX_MESSAGE_LENGTH} characters.`
+      );
+      return;
+    }
 
-    const subject = `[${form.category}] ${subjectText}`;
+    /* BASIC HONEYPOT CHECK */
 
-    const body = [
-      "Hello CliniQ Team,",
-      "",
-      message,
-      "",
-      "Kind regards,",
-      name,
-      "",
-      `Email: ${email}`,
-      `Inquiry Category: ${form.category}`,
-    ].join("\r\n");
+    if (form.website.trim()) {
+      setError("Invalid contact submission.");
+      return;
+    }
+
+    /* PREVENT DUPLICATE SUBMISSIONS */
+
+    submissionLock.current = true;
+    setIsSubmitting(true);
+
+    const controller = new AbortController();
+
+    const timeoutId = window.setTimeout(() => {
+      controller.abort();
+    }, 90000);
 
     try {
-      window.location.href =
-        `mailto:${recipient}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+      /* SEND REQUEST TO FASTAPI BACKEND */
 
-      setPrepared(true);
-    } catch {
-      setError(
-        "Unable to open your email application. Please contact us using the email address provided."
+      const response = await fetch(
+        `${API_URL}/api/contact`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            name,
+            email,
+            subject,
+            message,
+            website: form.website,
+          }),
+          signal: controller.signal,
+          cache: "no-store",
+        }
       );
+
+      const data = await response.json().catch(() => null);
+
+      /* HANDLE RATE LIMIT */
+
+      if (response.status === 429) {
+        throw new Error(
+          typeof data?.detail === "string"
+            ? data.detail
+            : "Too many requests. Please try again later."
+        );
+      }
+
+      /* HANDLE VALIDATION ERRORS */
+
+      if (response.status === 422) {
+        throw new Error(
+          "Please check your name, email, subject and message."
+        );
+      }
+
+      /* HANDLE API ERRORS */
+
+      if (!response.ok || data?.success !== true) {
+        throw new Error(
+          typeof data?.detail === "string"
+            ? data.detail
+            : "Unable to send your message. Please try again later."
+        );
+      }
+
+      /* SUCCESS */
+
+      setForm({ ...initialForm });
+      setSuccess(true);
+
+    } catch (error) {
+
+      if (controller.signal.aborted) {
+        setError(
+          "The server took too long to respond. Your message may have been submitted. Please wait before trying again."
+        );
+      } else if (error instanceof TypeError) {
+        setError(
+          "Unable to connect to CliniQ. Check your internet connection and try again."
+        );
+      } else {
+        setError(
+          error instanceof Error
+            ? error.message
+            : "Something went wrong. Please try again."
+        );
+      }
+
+    } finally {
+
+      window.clearTimeout(timeoutId);
+
+      submissionLock.current = false;
+      setIsSubmitting(false);
+
     }
   };
 
   /* ================= RESET FORM ================= */
 
   const resetForm = () => {
+    if (submissionLock.current) return;
+
     setForm({ ...initialForm });
     setError("");
-    setPrepared(false);
+    setSuccess(false);
   };
 
   return (
@@ -266,8 +424,6 @@ export default function Contact() {
 
       <section className="relative overflow-hidden bg-gradient-to-br from-slate-950 via-teal-950 to-slate-900 px-6 py-20 text-white lg:py-28">
 
-        {/* BACKGROUND GRID */}
-
         <div
           className="pointer-events-none absolute inset-0 opacity-[0.07]"
           style={{
@@ -276,8 +432,6 @@ export default function Contact() {
             backgroundSize: "48px 48px",
           }}
         />
-
-        {/* ANIMATED GLOW */}
 
         <motion.div
           animate={
@@ -308,22 +462,16 @@ export default function Contact() {
             }}
           >
 
-            {/* CLINIQ BRANDING */}
-
             <Link
               href="/"
               aria-label="CliniQ homepage"
               className="group mb-8 flex w-fit items-center gap-4"
             >
-
               <div className="transition-transform duration-300 group-hover:scale-105 motion-reduce:transform-none">
-
                 <BrandIcon size="large" priority />
-
               </div>
 
               <div>
-
                 <p className="text-4xl font-extrabold leading-none tracking-tight text-white">
                   Clini<span className="text-teal-300">Q</span>
                 </p>
@@ -331,38 +479,27 @@ export default function Contact() {
                 <p className="mt-2 text-[11px] font-semibold uppercase tracking-[0.18em] text-teal-100/70">
                   Clinical NLP
                 </p>
-
               </div>
-
             </Link>
 
             <div className="mb-6 inline-flex items-center gap-2 rounded-full border border-teal-300/20 bg-teal-400/10 px-4 py-2 text-xs font-semibold tracking-wide text-teal-200">
-
               <MessageSquare className="h-4 w-4" />
-
               CONNECT WITH CLINIQ
-
             </div>
 
             <h1 className="text-4xl font-bold leading-tight tracking-tight sm:text-6xl lg:text-7xl">
-
               Great ideas begin with
 
               <span className="mt-3 block bg-gradient-to-r from-teal-300 via-cyan-300 to-emerald-200 bg-clip-text text-transparent">
-
                 a conversation.
-
               </span>
-
             </h1>
 
             <p className="mt-6 max-w-xl text-base leading-relaxed text-teal-100/70 sm:text-lg">
-
               Have questions about CliniQ? Explore our
               platform, discuss research opportunities or
               share your ideas for intelligent healthcare
               documentation.
-
             </p>
 
             <div className="mt-8 flex flex-wrap gap-4">
@@ -371,22 +508,17 @@ export default function Contact() {
                 href="#contact-form"
                 className="group inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-teal-500 to-cyan-600 px-6 py-4 text-sm font-semibold text-white shadow-xl shadow-teal-500/20 transition-all hover:-translate-y-1 motion-reduce:transform-none"
               >
-
                 Get in Touch
 
                 <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" />
-
               </a>
 
               <a
                 href="#faq"
                 className="inline-flex items-center gap-2 rounded-xl border border-white/20 bg-white/5 px-6 py-4 text-sm font-semibold transition-colors hover:bg-white/10"
               >
-
                 <HelpCircle className="h-4 w-4" />
-
                 Explore FAQs
-
               </a>
 
             </div>
@@ -398,18 +530,13 @@ export default function Contact() {
                 "Research Collaboration",
                 "Developer Resources",
               ].map((item) => (
-
                 <span
                   key={item}
                   className="flex items-center gap-2"
                 >
-
                   <CheckCircle2 className="h-4 w-4 text-teal-300" />
-
                   {item}
-
                 </span>
-
               ))}
 
             </div>
@@ -456,13 +583,10 @@ export default function Contact() {
             >
 
               <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-teal-50 text-teal-600 dark:bg-teal-950 dark:text-teal-400">
-
                 <item.icon className="h-6 w-6" />
-
               </div>
 
               <div>
-
                 <h3 className="text-sm font-bold">
                   {item.title}
                 </h3>
@@ -470,7 +594,6 @@ export default function Contact() {
                 <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
                   {item.desc}
                 </p>
-
               </div>
 
             </div>
@@ -502,42 +625,35 @@ export default function Contact() {
         >
 
           <div className="mb-5 inline-flex items-center gap-2 rounded-full bg-teal-50 px-4 py-2 text-xs font-semibold text-teal-600 dark:bg-teal-950 dark:text-teal-400">
-
             <Mail className="h-4 w-4" />
-
             Contact Information
-
           </div>
 
           <h2 className="text-3xl font-bold tracking-tight sm:text-4xl">
-
             We would love to
 
             <span className="mt-2 block text-teal-600 dark:text-teal-400">
-
               hear from you.
-
             </span>
-
           </h2>
 
           <p className="mt-5 text-sm leading-relaxed text-slate-500 dark:text-slate-400 sm:text-base">
-
             Whether you are exploring CliniQ, looking for
             technical guidance or interested in collaboration,
             choose the appropriate contact option below.
-
           </p>
 
           <div className="mt-8 space-y-4">
 
             {contactOptions.map((item) => (
-
               <ContactCard
                 key={item.title}
                 item={item}
+                disabled={isSubmitting}
+                onSelect={() =>
+                  selectContactCategory(item.category)
+                }
               />
-
             ))}
 
           </div>
@@ -549,24 +665,20 @@ export default function Contact() {
             <div className="flex items-start gap-4">
 
               <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-cyan-50 text-cyan-600 dark:bg-cyan-950 dark:text-cyan-400">
-
                 <MessageSquare className="h-6 w-6" />
-
               </div>
 
               <div>
-
                 <h3 className="font-bold">
                   Response Information
                 </h3>
 
                 <p className="mt-2 text-sm leading-relaxed text-slate-500 dark:text-slate-400">
-
-                  Response times may vary depending on
-                  availability and the nature of your inquiry.
-
+                  Our team can reply directly to the email
+                  address you provide. Response times may
+                  vary depending on availability and the
+                  nature of your inquiry.
                 </p>
-
               </div>
 
             </div>
@@ -583,33 +695,25 @@ export default function Contact() {
               <div>
 
                 <h3 className="text-sm font-bold text-teal-800 dark:text-teal-300">
-
                   Your privacy matters
-
                 </h3>
 
                 <p className="mt-2 text-xs leading-relaxed text-teal-700 dark:text-teal-400">
-
                   Please do not include identifiable patient
                   records, passwords, authentication tokens
                   or confidential medical information in
                   your message.
-
                 </p>
 
                 <Link
                   href="/privacy"
                   className="mt-3 inline-flex items-center gap-1 text-xs font-semibold text-teal-700 hover:underline dark:text-teal-300"
                 >
-
                   Privacy Information
-
                   <ArrowUpRight className="h-3.5 w-3.5" />
-
                 </Link>
 
               </div>
-
             </div>
           </div>
 
@@ -618,6 +722,7 @@ export default function Contact() {
         {/* ================= CONTACT FORM ================= */}
 
         <motion.div
+          id="message-form"
           initial={{
             opacity: reduceMotion ? 1 : 0,
             y: reduceMotion ? 0 : 20,
@@ -627,7 +732,7 @@ export default function Contact() {
           transition={{
             duration: reduceMotion ? 0 : 0.5,
           }}
-          className="relative overflow-hidden rounded-3xl border border-slate-200 bg-white p-6 shadow-xl shadow-slate-200/50 dark:border-slate-800 dark:bg-slate-900 dark:shadow-none sm:p-9"
+          className="relative scroll-mt-24 overflow-hidden rounded-3xl border border-slate-200 bg-white p-6 shadow-xl shadow-slate-200/50 dark:border-slate-800 dark:bg-slate-900 dark:shadow-none sm:p-9"
         >
 
           <div className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-teal-500 via-cyan-500 to-emerald-500" />
@@ -641,18 +746,14 @@ export default function Contact() {
             <div>
 
               <h3 className="text-xl font-extrabold leading-none tracking-tight">
-
                 Clini
                 <span className="text-teal-600 dark:text-teal-400">
                   Q
                 </span>
-
               </h3>
 
               <p className="mt-1.5 text-[10px] font-semibold uppercase tracking-[0.18em] text-slate-500 dark:text-slate-400">
-
                 Contact & Support
-
               </p>
 
             </div>
@@ -662,25 +763,46 @@ export default function Contact() {
           <div className="mb-7">
 
             <h2 className="text-2xl font-bold tracking-tight">
-
               Send us a message
-
             </h2>
 
             <p className="mt-2 text-sm text-slate-500 dark:text-slate-400">
-
-              Complete the form to prepare your email.
-
+              Complete the form below to send your inquiry
+              directly to the CliniQ team.
             </p>
 
           </div>
 
           <form
             onSubmit={handleSubmit}
+            aria-busy={isSubmitting}
             className="space-y-5"
           >
 
-            {/* NAME AND EMAIL */}
+            {/* HIDDEN SPAM PROTECTION FIELD */}
+
+            <div
+              aria-hidden="true"
+              className="hidden"
+            >
+              <label htmlFor="contact-website">
+                Website
+              </label>
+
+              <input
+                id="contact-website"
+                name="website"
+                type="text"
+                tabIndex={-1}
+                autoComplete="off"
+                value={form.website}
+                onChange={(event) =>
+                  updateField("website", event.target.value)
+                }
+              />
+            </div>
+
+            {/* FULL NAME AND EMAIL */}
 
             <div className="grid gap-5 sm:grid-cols-2">
 
@@ -690,10 +812,8 @@ export default function Contact() {
                   htmlFor="contact-name"
                   className="mb-2 block text-sm font-semibold"
                 >
-
                   Full Name{" "}
                   <span className="text-teal-500">*</span>
-
                 </label>
 
                 <div className="relative">
@@ -706,7 +826,9 @@ export default function Contact() {
                     type="text"
                     autoComplete="name"
                     required
+                    minLength={2}
                     maxLength={100}
+                    disabled={isSubmitting}
                     placeholder="Your full name"
                     value={form.name}
                     onChange={(event) =>
@@ -724,10 +846,8 @@ export default function Contact() {
                   htmlFor="contact-email"
                   className="mb-2 block text-sm font-semibold"
                 >
-
                   Email Address{" "}
                   <span className="text-teal-500">*</span>
-
                 </label>
 
                 <div className="relative">
@@ -741,6 +861,7 @@ export default function Contact() {
                     autoComplete="email"
                     required
                     maxLength={254}
+                    disabled={isSubmitting}
                     placeholder="you@example.com"
                     value={form.email}
                     onChange={(event) =>
@@ -762,9 +883,7 @@ export default function Contact() {
                 htmlFor="contact-category"
                 className="mb-2 block text-sm font-semibold"
               >
-
                 Inquiry Category
-
               </label>
 
               <div className="relative">
@@ -773,6 +892,7 @@ export default function Contact() {
                   id="contact-category"
                   name="category"
                   value={form.category}
+                  disabled={isSubmitting}
                   onChange={(event) =>
                     updateField("category", event.target.value)
                   }
@@ -780,16 +900,12 @@ export default function Contact() {
                 >
 
                   {categories.map((category) => (
-
                     <option
                       key={category}
                       value={category}
                     >
-
                       {category}
-
                     </option>
-
                   ))}
 
                 </select>
@@ -797,7 +913,6 @@ export default function Contact() {
                 <ChevronDown className="pointer-events-none absolute right-4 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
 
               </div>
-
             </div>
 
             {/* SUBJECT */}
@@ -808,10 +923,8 @@ export default function Contact() {
                 htmlFor="contact-subject"
                 className="mb-2 block text-sm font-semibold"
               >
-
                 Subject{" "}
                 <span className="text-teal-500">*</span>
-
               </label>
 
               <input
@@ -819,7 +932,10 @@ export default function Contact() {
                 name="subject"
                 type="text"
                 required
-                maxLength={150}
+                minLength={3}
+                maxLength={subjectLimit}
+                disabled={isSubmitting}
+                aria-describedby="subject-help"
                 placeholder="What would you like to discuss?"
                 value={form.subject}
                 onChange={(event) =>
@@ -827,6 +943,17 @@ export default function Contact() {
                 }
                 className={`${inputClass} px-4`}
               />
+
+              <p
+                id="subject-help"
+                className={`mt-2 text-right text-[11px] ${
+                  form.subject.length > subjectLimit
+                    ? "text-rose-500"
+                    : "text-slate-500 dark:text-slate-400"
+                }`}
+              >
+                {form.subject.length}/{subjectLimit}
+              </p>
 
             </div>
 
@@ -838,10 +965,8 @@ export default function Contact() {
                 htmlFor="contact-message"
                 className="mb-2 block text-sm font-semibold"
               >
-
                 Your Message{" "}
                 <span className="text-teal-500">*</span>
-
               </label>
 
               <textarea
@@ -850,7 +975,8 @@ export default function Contact() {
                 rows={6}
                 required
                 minLength={10}
-                maxLength={2000}
+                maxLength={MAX_MESSAGE_LENGTH}
+                disabled={isSubmitting}
                 aria-describedby="contact-message-help"
                 placeholder="Tell us more about your question, feedback or collaboration idea..."
                 value={form.message}
@@ -874,9 +1000,7 @@ export default function Contact() {
                       : ""
                   }
                 >
-
-                  {form.message.length}/2000
-
+                  {form.message.length}/{MAX_MESSAGE_LENGTH}
                 </span>
 
               </div>
@@ -885,6 +1009,66 @@ export default function Contact() {
             {/* ================= FORM FEEDBACK ================= */}
 
             <AnimatePresence initial={false}>
+
+              {/* SENDING STATUS */}
+
+              {isSubmitting && (
+
+                <motion.div
+                  key="sending"
+                  role="status"
+                  initial={{
+                    opacity: 0,
+                    y: reduceMotion ? 0 : -5,
+                  }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0 }}
+                  transition={{
+                    duration: reduceMotion ? 0 : 0.2,
+                  }}
+                  className="rounded-xl border border-teal-200 bg-teal-50 p-4 dark:border-teal-900 dark:bg-teal-950/30"
+                >
+
+                  <div className="flex items-start gap-3">
+
+                    <Loader2 className="mt-0.5 h-5 w-5 shrink-0 text-teal-600 motion-safe:animate-spin dark:text-teal-400" />
+
+                    <div>
+                      <h3 className="text-sm font-semibold text-teal-800 dark:text-teal-300">
+                        Sending your message...
+                      </h3>
+
+                      <p className="mt-1 text-xs leading-relaxed text-teal-700 dark:text-teal-400">
+                        Please wait while we submit your
+                        inquiry to the CliniQ team.
+                      </p>
+                    </div>
+
+                  </div>
+
+                  <div className="relative mt-4 h-1.5 overflow-hidden rounded-full bg-teal-200 dark:bg-teal-900">
+
+                    <motion.div
+                      animate={
+                        reduceMotion
+                          ? undefined
+                          : { x: ["-100%", "350%"] }
+                      }
+                      transition={{
+                        duration: 1.5,
+                        repeat: Infinity,
+                        ease: "easeInOut",
+                      }}
+                      className="h-full w-1/3 rounded-full bg-teal-500"
+                    />
+
+                  </div>
+
+                </motion.div>
+
+              )}
+
+              {/* ERROR STATUS */}
 
               {error && (
 
@@ -900,64 +1084,24 @@ export default function Contact() {
                   transition={{
                     duration: reduceMotion ? 0 : 0.2,
                   }}
-                  className="flex items-start gap-3 rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-700 dark:border-rose-900 dark:bg-rose-950/40 dark:text-rose-400"
+                  className="flex items-start gap-3 rounded-xl border border-rose-200 bg-rose-50 p-4 text-rose-700 dark:border-rose-900 dark:bg-rose-950/40 dark:text-rose-400"
                 >
 
                   <AlertCircle className="h-5 w-5 shrink-0" />
 
-                  {error}
+                  <div>
 
-                </motion.div>
+                    <h3 className="text-sm font-bold">
+                      Unable to submit message
+                    </h3>
 
-              )}
+                    <p className="mt-1 text-xs leading-relaxed">
+                      {error}
+                    </p>
 
-              {prepared && (
-
-                <motion.div
-                  key="prepared"
-                  role="status"
-                  initial={{
-                    opacity: 0,
-                    y: reduceMotion ? 0 : -5,
-                  }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0 }}
-                  transition={{
-                    duration: reduceMotion ? 0 : 0.2,
-                  }}
-                  className="rounded-xl border border-teal-200 bg-teal-50 p-4 dark:border-teal-900 dark:bg-teal-950/40"
-                >
-
-                  <div className="flex items-start gap-3">
-
-                    <CheckCircle2 className="h-5 w-5 shrink-0 text-teal-600 dark:text-teal-400" />
-
-                    <div>
-
-                      <h3 className="text-sm font-bold text-teal-800 dark:text-teal-300">
-
-                        Email draft prepared
-
-                      </h3>
-
-                      <p className="mt-2 text-xs leading-relaxed text-teal-700 dark:text-teal-400">
-
-                        If your email application opened,
-                        review the draft and send it manually.
-                        Your message has not been submitted
-                        automatically.
-
-                      </p>
-
-                      <p className="mt-2 text-xs leading-relaxed text-teal-700 dark:text-teal-400">
-
-                        If it did not open, you can use the
-                        email address provided in the contact
-                        information section.
-
-                      </p>
-
-                    </div>
+                    <p className="mt-2 text-xs">
+                      Your form information has been retained.
+                    </p>
 
                   </div>
 
@@ -965,20 +1109,97 @@ export default function Contact() {
 
               )}
 
+              {/* SUCCESS STATUS */}
+
+              {success && (
+
+                <motion.div
+                  key="success"
+                  role="status"
+                  initial={{
+                    opacity: 0,
+                    scale: reduceMotion ? 1 : 0.98,
+                    y: reduceMotion ? 0 : 8,
+                  }}
+                  animate={{
+                    opacity: 1,
+                    scale: 1,
+                    y: 0,
+                  }}
+                  exit={{ opacity: 0 }}
+                  transition={{
+                    duration: reduceMotion ? 0 : 0.3,
+                  }}
+                  className="overflow-hidden rounded-2xl border border-emerald-200 bg-emerald-50 p-6 text-center dark:border-emerald-900 dark:bg-emerald-950/40"
+                >
+
+                  <motion.div
+                    initial={{
+                      scale: reduceMotion ? 1 : 0.7,
+                    }}
+                    animate={{ scale: 1 }}
+                    transition={{
+                      duration: reduceMotion ? 0 : 0.3,
+                    }}
+                    className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-emerald-100 text-emerald-600 dark:bg-emerald-900/50 dark:text-emerald-400"
+                  >
+
+                    <CheckCircle2 className="h-9 w-9" />
+
+                  </motion.div>
+
+                  <h3 className="text-xl font-bold text-emerald-800 dark:text-emerald-300">
+                    Message Submitted Successfully!
+                  </h3>
+
+                  <p className="mx-auto mt-3 max-w-sm text-sm leading-relaxed text-emerald-700 dark:text-emerald-400">
+                    Thank you for contacting CliniQ.
+                    Your inquiry has been accepted by our
+                    email service.
+                  </p>
+
+                  <p className="mt-2 text-xs leading-relaxed text-emerald-600 dark:text-emerald-500">
+                    Our team can respond using your
+                    submitted email address.
+                  </p>
+
+                  <button
+                    type="button"
+                    onClick={resetForm}
+                    className="mt-5 inline-flex items-center gap-2 rounded-xl border border-emerald-300 bg-white px-4 py-2.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-100 dark:border-emerald-800 dark:bg-emerald-950 dark:text-emerald-400"
+                  >
+                    <RefreshCw className="h-3.5 w-3.5" />
+                    Send Another Message
+                  </button>
+
+                </motion.div>
+
+              )}
+
             </AnimatePresence>
 
-            {/* SUBMIT BUTTON */}
+            {/* ================= SUBMIT BUTTON ================= */}
 
             <button
               type="submit"
-              className="group flex w-full items-center justify-center gap-3 rounded-xl bg-gradient-to-r from-teal-500 to-cyan-600 px-6 py-4 text-sm font-bold text-white shadow-lg shadow-teal-500/20 transition-all hover:shadow-xl hover:brightness-110"
+              disabled={isSubmitting}
+              className="group flex w-full items-center justify-center gap-3 rounded-xl bg-gradient-to-r from-teal-500 to-cyan-600 px-6 py-4 text-sm font-bold text-white shadow-lg shadow-teal-500/20 transition-all hover:shadow-xl hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-70"
             >
 
-              <Send className="h-4 w-4" />
+              {isSubmitting ? (
+                <>
+                  <Loader2 className="h-5 w-5 motion-safe:animate-spin" />
+                  Sending Message...
+                </>
+              ) : (
+                <>
+                  <Send className="h-4 w-4" />
 
-              Prepare Email Message
+                  {error ? "Try Sending Again" : "Send Message"}
 
-              <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" />
+                  <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" />
+                </>
+              )}
 
             </button>
 
@@ -986,25 +1207,37 @@ export default function Contact() {
 
             <button
               type="button"
+              disabled={isSubmitting}
               onClick={resetForm}
-              className="flex w-full items-center justify-center gap-2 rounded-xl border border-slate-200 px-5 py-3 text-sm font-semibold text-slate-500 transition-colors hover:bg-slate-50 dark:border-slate-700 dark:text-slate-400 dark:hover:bg-slate-800"
+              className="flex w-full items-center justify-center gap-2 rounded-xl border border-slate-200 px-5 py-3 text-sm font-semibold text-slate-500 transition-colors hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50 dark:border-slate-700 dark:text-slate-400 dark:hover:bg-slate-800"
             >
 
+              <RefreshCw className="h-3.5 w-3.5" />
               Clear Form
 
             </button>
 
             {/* FORM PRIVACY NOTICE */}
 
-            <p className="flex items-start justify-center gap-2 text-center text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">
+            <div className="flex items-start justify-center gap-2 rounded-xl bg-slate-50 p-3 text-[11px] leading-relaxed text-slate-500 dark:bg-slate-950 dark:text-slate-400">
 
               <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-teal-500" />
 
-              This form prepares an email using your configured
-              email application. It does not submit your
-              information to a contact API.
+              <p>
+                Your contact information and message are
+                submitted to our backend and email service
+                to process your inquiry. Please do not
+                include sensitive clinical information.{" "}
 
-            </p>
+                <Link
+                  href="/privacy"
+                  className="font-semibold text-teal-600 hover:underline dark:text-teal-400"
+                >
+                  Privacy Policy
+                </Link>
+              </p>
+
+            </div>
 
           </form>
 
@@ -1062,28 +1295,21 @@ export default function Contact() {
               >
 
                 <div className="mb-5 flex h-14 w-14 items-center justify-center rounded-2xl bg-teal-100 text-teal-600 dark:bg-teal-950 dark:text-teal-400">
-
                   <item.icon className="h-7 w-7" />
-
                 </div>
 
                 <h3 className="text-lg font-bold">
-
                   {item.title}
-
                 </h3>
 
                 <p className="mt-3 text-sm leading-relaxed text-slate-500 dark:text-slate-400">
-
                   {item.description}
-
                 </p>
 
                 <Link
                   href={item.href}
                   className="mt-5 inline-flex items-center gap-2 text-sm font-semibold text-teal-600 hover:underline dark:text-teal-400"
                 >
-
                   {item.link}
 
                   <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" />
@@ -1127,8 +1353,6 @@ export default function Contact() {
 
           <div className="relative">
 
-            {/* ANIMATED CLINIQ LOGO */}
-
             <div className="mb-8 flex flex-col items-center">
 
               <motion.div
@@ -1143,38 +1367,28 @@ export default function Contact() {
                   ease: "easeInOut",
                 }}
               >
-
                 <BrandIcon size="large" />
-
               </motion.div>
 
               <p className="mt-4 text-3xl font-extrabold tracking-tight">
-
                 Clini<span className="text-teal-300">Q</span>
-
               </p>
 
               <p className="mt-1 text-[10px] font-semibold uppercase tracking-[0.2em] text-teal-100/70">
-
                 Clinical NLP
-
               </p>
 
             </div>
 
             <h2 className="text-3xl font-bold tracking-tight sm:text-4xl lg:text-5xl">
-
               Innovate. Collaborate. Transform.
-
             </h2>
 
             <p className="mx-auto mt-5 max-w-2xl text-sm leading-relaxed text-teal-100/70 sm:text-base">
-
               Explore opportunities with CliniQ to advance
               clinical documentation through artificial
               intelligence, academic research and modern
               software development.
-
             </p>
 
             <div className="mt-8 flex flex-wrap justify-center gap-4">
@@ -1183,22 +1397,16 @@ export default function Contact() {
                 href="/about"
                 className="inline-flex items-center gap-2 rounded-xl bg-white px-7 py-4 text-sm font-bold text-teal-800 transition-colors hover:bg-teal-50"
               >
-
                 Learn About Us
-
                 <ArrowRight className="h-4 w-4" />
-
               </Link>
 
               <Link
                 href="/integrations"
                 className="inline-flex items-center gap-2 rounded-xl border border-white/25 bg-white/5 px-7 py-4 text-sm font-semibold transition-colors hover:bg-white/10"
               >
-
                 Explore Integrations
-
                 <ArrowUpRight className="h-4 w-4" />
-
               </Link>
 
             </div>
@@ -1243,21 +1451,16 @@ function SectionHeading({
       <div className="mb-4 inline-flex items-center gap-2 rounded-full border border-teal-100 bg-teal-50 px-4 py-2 text-xs font-semibold text-teal-600 dark:border-teal-900 dark:bg-teal-950 dark:text-teal-400">
 
         <Sparkles className="h-3.5 w-3.5" />
-
         {label}
 
       </div>
 
       <h2 className="text-3xl font-bold tracking-tight sm:text-4xl">
-
         {title}
-
       </h2>
 
       <p className="mx-auto mt-4 max-w-2xl text-sm leading-relaxed text-slate-500 dark:text-slate-400 sm:text-base">
-
         {description}
-
       </p>
 
     </motion.div>
@@ -1292,9 +1495,7 @@ function ContactIllustration() {
           }}
           className="absolute inset-[12%] rounded-full border border-dashed border-teal-300/25"
         >
-
           <span className="absolute left-1/2 top-0 h-2.5 w-2.5 -translate-x-1/2 rounded-full bg-teal-300 shadow-[0_0_15px_#5eead4]" />
-
         </motion.div>
 
         <div className="absolute inset-[22%] rounded-full border border-teal-300/20" />
@@ -1320,9 +1521,7 @@ function ContactIllustration() {
             <BrandIcon size="large" />
 
             <span className="mt-2 text-lg font-extrabold tracking-tight text-white">
-
               Clini<span className="text-teal-300">Q</span>
-
             </span>
 
             <div className="absolute -bottom-2 -right-2 flex h-10 w-10 items-center justify-center rounded-xl border border-teal-300/30 bg-teal-600 text-white shadow-xl">
@@ -1382,9 +1581,7 @@ function ContactIllustration() {
               <item.icon className="h-6 w-6 sm:h-7 sm:w-7" />
 
               <span className="mt-2 text-[8px] text-teal-100/80 sm:text-[10px]">
-
                 {item.label}
-
               </span>
 
             </motion.div>
@@ -1406,19 +1603,14 @@ function ContactIllustration() {
           <div>
 
             <h3 className="text-lg font-bold tracking-tight">
-
               Clini<span className="text-teal-300">Q</span>
-
             </h3>
 
             <p className="mt-1 text-xs text-teal-100/60">
-
               Connecting healthcare, technology and innovation.
-
             </p>
 
           </div>
-
         </div>
       </div>
 
@@ -1430,26 +1622,15 @@ function ContactIllustration() {
 
 function ContactCard({
   item,
+  onSelect,
+  disabled = false,
 }: {
   item: (typeof contactOptions)[number];
+  onSelect: () => void;
+  disabled?: boolean;
 }) {
-  const [copyStatus, setCopyStatus] = useState<
-    "idle" | "copied" | "error"
-  >("idle");
-
   const reduceMotion = useReducedMotion();
-
   const Icon = item.icon;
-
-  const copyEmail = async () => {
-    try {
-      await navigator.clipboard.writeText(item.email);
-
-      setCopyStatus("copied");
-    } catch {
-      setCopyStatus("error");
-    }
-  };
 
   return (
     <motion.article
@@ -1474,74 +1655,26 @@ function ContactCard({
           </h3>
 
           <p className="mt-2 text-sm leading-relaxed text-slate-500 dark:text-slate-400">
-
             {item.description}
-
           </p>
 
-          <div className="mt-4 flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            disabled={disabled}
+            onClick={onSelect}
+            className="group mt-4 inline-flex items-center gap-2 text-sm font-semibold text-teal-600 hover:underline disabled:cursor-not-allowed disabled:opacity-50 dark:text-teal-400"
+          >
 
-            <a
-              href={`mailto:${item.email}`}
-              className="break-all text-xs font-semibold text-teal-600 hover:underline dark:text-teal-400 sm:text-sm"
-            >
+            {item.action}
 
-              {item.email}
+            <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" />
 
-            </a>
-
-            <button
-              type="button"
-              onClick={copyEmail}
-              aria-label={`Copy ${item.title} email`}
-              title={
-                copyStatus === "copied"
-                  ? "Email copied"
-                  : "Copy email address"
-              }
-              className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border transition-colors ${
-                copyStatus === "copied"
-                  ? "border-teal-200 bg-teal-50 text-teal-600 dark:border-teal-900 dark:bg-teal-950 dark:text-teal-400"
-                  : "border-slate-200 text-slate-500 hover:border-teal-400 hover:text-teal-600 dark:border-slate-700 dark:text-slate-400"
-              }`}
-            >
-
-              {copyStatus === "copied" ? (
-
-                <Check className="h-4 w-4" />
-
-              ) : (
-
-                <Copy className="h-4 w-4" />
-
-              )}
-
-            </button>
-
-          </div>
-
-          {copyStatus !== "idle" && (
-
-            <p
-              role="status"
-              className={`mt-2 text-xs ${
-                copyStatus === "copied"
-                  ? "text-teal-600 dark:text-teal-400"
-                  : "text-rose-600 dark:text-rose-400"
-              }`}
-            >
-
-              {copyStatus === "copied"
-                ? "Email address copied."
-                : "Unable to copy. Please select the email manually."}
-
-            </p>
-
-          )}
+          </button>
 
         </div>
 
       </div>
+
     </motion.article>
   );
 }
@@ -1549,7 +1682,6 @@ function ContactCard({
 /* ================= FAQ ACCORDION ================= */
 
 function ContactFAQ() {
-
   const [openIndex, setOpenIndex] =
     useState<number | null>(0);
 
@@ -1608,9 +1740,7 @@ function ContactFAQ() {
                 >
 
                   <p className="px-5 pb-5 text-sm leading-relaxed text-slate-500 dark:text-slate-400">
-
                     {faq.answer}
-
                   </p>
 
                 </motion.div>
@@ -1632,7 +1762,6 @@ function ContactFAQ() {
 /* ================= PAGE FOOTER ================= */
 
 function PageFooter() {
-
   const groups = [
     {
       title: "Product",
@@ -1668,8 +1797,6 @@ function PageFooter() {
 
         <div className="grid gap-10 sm:grid-cols-2 lg:grid-cols-5">
 
-          {/* CLINIQ FOOTER BRAND */}
-
           <div className="lg:col-span-2">
 
             <Link
@@ -1679,9 +1806,7 @@ function PageFooter() {
             >
 
               <div className="transition-transform duration-300 group-hover:scale-105 motion-reduce:transform-none">
-
                 <BrandIcon size="medium" />
-
               </div>
 
               <div>
@@ -1696,9 +1821,7 @@ function PageFooter() {
                 </h3>
 
                 <p className="mt-1.5 text-[10px] font-semibold uppercase tracking-[0.18em] text-slate-500 dark:text-slate-400">
-
                   Clinical NLP
-
                 </p>
 
               </div>
@@ -1706,11 +1829,9 @@ function PageFooter() {
             </Link>
 
             <p className="mt-5 max-w-xs text-sm leading-relaxed text-slate-500 dark:text-slate-400">
-
               Transforming clinical documentation into
               structured information through natural
               language processing and intelligent analytics.
-
             </p>
 
           </div>
@@ -1722,9 +1843,7 @@ function PageFooter() {
             <div key={group.title}>
 
               <h4 className="mb-4 text-sm font-bold">
-
                 {group.title}
-
               </h4>
 
               <div className="space-y-3">
@@ -1736,9 +1855,7 @@ function PageFooter() {
                     href={href}
                     className="block text-sm text-slate-500 transition-colors hover:text-teal-600 dark:text-slate-400 dark:hover:text-teal-400"
                   >
-
                     {label}
-
                   </Link>
 
                 ))}
@@ -1756,23 +1873,24 @@ function PageFooter() {
         <div className="mt-10 flex flex-wrap items-center justify-between gap-4 border-t border-slate-200 pt-6 text-xs text-slate-500 dark:border-slate-800 dark:text-slate-400">
 
           <p>
-
             © {new Date().getFullYear()} CliniQ.
             All rights reserved.
-
           </p>
 
           <div className="flex items-center gap-2">
 
             <Activity className="h-4 w-4 text-teal-500" />
 
-            Healthcare Intelligence Platform
+            <span>
+              Healthcare Intelligence Platform
+            </span>
 
           </div>
 
         </div>
 
       </div>
+
     </footer>
   );
 }
